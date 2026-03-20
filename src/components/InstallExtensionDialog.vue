@@ -5,7 +5,8 @@ import { open } from '@tauri-apps/plugin-dialog';
 import { installExtensionState, closeInstallExtensionDialog } from '../lib/useExtensionInstall';
 import { X, UploadCloud, FileArchive, CheckCircle2, AlertTriangle, Loader2 } from 'lucide-vue-next';
 import { toast } from 'vue-sonner';
-import { listen, UnlistenFn } from '@tauri-apps/api/event';
+import { UnlistenFn } from '@tauri-apps/api/event';
+import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 
 const scope = ref<'user' | 'global'>('user');
 const isDragging = ref(false);
@@ -30,8 +31,6 @@ interface ExtensionFile {
 const selectedFiles = ref<ExtensionFile[]>([]);
 
 let unlistenDrop: UnlistenFn | null = null;
-let unlistenHover: UnlistenFn | null = null;
-let unlistenCancel: UnlistenFn | null = null;
 
 watch(() => installExtensionState.show, async (newVal) => {
     if (newVal) {
@@ -50,36 +49,35 @@ const resetState = () => {
 };
 
 const setupDragDrop = async () => {
-    unlistenDrop = await listen<{ paths: string[] }>('tauri://file-drop', (event) => {
+    const appWindow = getCurrentWebviewWindow();
+    
+    unlistenDrop = await appWindow.onDragDropEvent((event) => {
         if (!installExtensionState.show || isInstalling.value) return;
-        isDragging.value = false;
         
-        const paths = event.payload.paths;
-        if (paths && paths.length > 0) {
-            const zipPaths = paths.filter(p => p.toLowerCase().endsWith('.zip'));
-            if (zipPaths.length > 0) {
-                handleFilesSelected(zipPaths);
-            } else {
-                toast.error('请上传 .zip 格式的扩展压缩包');
+        if (event.payload.type === 'drop') {
+            isDragging.value = false;
+            const paths = event.payload.paths;
+            if (paths && paths.length > 0) {
+                const zipPaths = paths.filter(p => p.toLowerCase().endsWith('.zip'));
+                if (zipPaths.length > 0) {
+                    handleFilesSelected(zipPaths);
+                } else {
+                    toast.error('请上传 .zip 格式的扩展压缩包');
+                }
             }
+        } else if (event.payload.type === 'enter') {
+            isDragging.value = true;
+        } else if (event.payload.type === 'leave') {
+            isDragging.value = false;
         }
-    });
-
-    unlistenHover = await listen('tauri://file-drop-hover', () => {
-        if (!installExtensionState.show || isInstalling.value) return;
-        isDragging.value = true;
-    });
-
-    unlistenCancel = await listen('tauri://file-drop-cancelled', () => {
-        if (!installExtensionState.show || isInstalling.value) return;
-        isDragging.value = false;
     });
 };
 
 const cleanupDragDrop = () => {
-    if (unlistenDrop) unlistenDrop();
-    if (unlistenHover) unlistenHover();
-    if (unlistenCancel) unlistenCancel();
+    if (unlistenDrop) {
+        unlistenDrop();
+        unlistenDrop = null;
+    }
 };
 
 onUnmounted(() => {
