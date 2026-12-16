@@ -42,7 +42,7 @@
   - [7. SillyTavern 版本管理](#7-sillytavern-版本管理)
   - [8. 我的角色卡 / 世界书 / 预设 / 扩展](#8-我的角色卡--世界书--预设--扩展)
   - [9. 角色卡制作 Build 与 Wiki](#9-角色卡制作-build-与-wiki)
-  - [10. 移动端 Android / iOS](#10-移动端-android--ios)
+  - [10. 手机版：免 Termux 手机本机运行 SillyTavern](#10-手机版免-termux-手机本机运行-sillytavern)
   - [11. 圣诞特别版与主题美化](#11-圣诞特别版与主题美化)
   - [12. 桌面端工具与安全](#12-桌面端工具与安全)
 - [技术栈与项目结构](#-技术栈与项目结构)
@@ -63,7 +63,7 @@
 | **macOS** | Apple Silicon | `Tavern-Deepseek-3.0.0-macos-arm64.dmg` | M 系列芯片 |
 | **macOS** | Intel | `Tavern-Deepseek-3.0.0-macos-x64.dmg` | Intel Mac |
 | **Android** | arm64-v8a | `Tavern-Deepseek-3.0.0-android-arm64.apk` | 直接安装；另有 `.aab` 供 Google Play |
-| **iOS** | arm64 | `Tavern-Deepseek-3.0.0-ios-unsigned.ipa` | 未签名构建，需自签 / 开发者证书，详见 [mobile/README.md](mobile/README.md) |
+| **iOS** | arm64 | `Tavern-Deepseek-3.0.0-ios-unsigned.ipa` | 约 150 MB，已编译 ad-hoc 签名未签名 IPA，需自签 / 开发者证书，详见 [mobile/README.md](mobile/README.md) |
 
 - Windows 安装包内置 WebView2 引导，安装后自动包含内置 SillyTavern 1.19.1 与全部预设/资源。
 - macOS 首次打开如提示“已损坏”，可执行 `xattr -rd com.apple.quarantine "/Applications/Tavern Deepseek.app"` 或运行 `scripts/fix-macos.sh`。
