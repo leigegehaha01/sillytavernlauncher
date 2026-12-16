@@ -73,36 +73,43 @@ pub async fn write_secrets(app: AppHandle, secrets: Value) -> Result<(), String>
                     cfg.get("endpoint").and_then(|v| v.as_str()),
                     cfg.get("model").and_then(|v| v.as_str()),
                 ) {
-                    if !api_key.is_empty() {
-                        // CRITICAL: Check for masked keys (contain asterisks like "NhP4****KCOs")
-                        // The frontend may pass masked keys from token lists. Reject them.
-                        if api_key.contains('*') {
-                            tracing::warn!(
-                                "Skipping masked API key for provider '{}': value contains asterisks. \
-                                 This key was likely copied from a token list that masks the full key.",
-                                key
-                            );
-                            // Don't write this masked key to SillyTavern secrets
-                            // Also don't update deepseek_tavern.apiKey with the masked value
-                            continue;
-                        }
+                    let enabled = cfg.get("enabled").and_then(|v| v.as_bool()).unwrap_or(true);
+                    // 掩码 Key（含 *）绝不写回；禁用或空 Key 时移除对应的 SillyTavern 结构化密钥
+                    let invalid_or_masked = api_key.is_empty() || api_key.contains('*');
+                    if invalid_or_masked || !enabled {
                         if key == "deepseek_tavern" {
-                            // DeepSeek Tavern uses OpenAI-compatible API → "custom" source in SillyTavern
-                            let endpoint_url = format!("{}/v1", endpoint.trim_end_matches('/').trim_end_matches("/v1"));
-                            merged.insert("api_key_custom".to_string(), make_secret(api_key));
-                            last_active_endpoint = Some(endpoint_url);
-                            last_active_model = if model.is_empty() { None } else { Some(model.to_string()) };
+                            merged.remove("api_key_custom");
                         } else if key == "openai" {
-                            // Standard OpenAI → "openai" source
-                            merged.insert("api_key_openai".to_string(), make_secret(api_key));
+                            merged.remove("api_key_openai");
                         }
+                        if api_key.contains('*') {
+                            tracing::warn!("Skipping masked API key for provider '{}'", key);
+                        }
+                        continue;
+                    }
+                    if key == "deepseek_tavern" {
+                        // DeepSeek Tavern uses OpenAI-compatible API → "custom" source in SillyTavern
+                        let endpoint_url = format!("{}/v1", endpoint.trim_end_matches('/').trim_end_matches("/v1"));
+                        merged.insert("api_key_custom".to_string(), make_secret(api_key));
+                        last_active_endpoint = Some(endpoint_url);
+                        last_active_model = if model.is_empty() { None } else { Some(model.to_string()) };
+                    } else if key == "openai" {
+                        // Standard OpenAI → "openai" source
+                        merged.insert("api_key_openai".to_string(), make_secret(api_key));
                     }
                 }
             }
         }
 
-        // Also preserve our custom provider config for the launcher UI
+        // Also preserve our custom provider config for the launcher UI.
+        // 跳过 SillyTavern 保留的结构化键（避免旧值覆盖刚写入的新 Key），以及含掩码 Key 的 provider。
         for (key, value) in secrets.as_object().unwrap_or(&serde_json::Map::new()) {
+            if key.starts_with("api_key_") || key.starts_with("api_url_") {
+                continue;
+            }
+            if value.get("apiKey").and_then(|v| v.as_str()).map(|k| k.contains('*')).unwrap_or(false) {
+                continue;
+            }
             merged.insert(key.clone(), value.clone());
         }
 
@@ -157,7 +164,7 @@ pub async fn write_secrets(app: AppHandle, secrets: Value) -> Result<(), String>
                 } else {
                     // settings.json doesn't exist — create from default template
                     tracing::warn!("settings.json missing, creating from default template");
-                    crate::sillytavern::generate_default_settings_for_version(&app_clone, "1.18.0")?;
+                    crate::sillytavern::generate_default_settings_for_version(&app_clone, "1.19.1")?;
 
                     // Now update the newly created settings.json with our custom source config
                     if let Ok(settings_content) = fs::read_to_string(&settings_path) {
@@ -190,8 +197,10 @@ pub async fn write_secrets(app: AppHandle, secrets: Value) -> Result<(), String>
 #[tauri::command]
 pub async fn test_api_connection(endpoint: String, api_key: String) -> Result<Value, String> {
     let client = reqwest::Client::new();
+    let base = endpoint.trim_end_matches('/');
+    let url = if base.ends_with("/models") { base.to_string() } else { format!("{}/models", base) };
     let resp = client
-        .get(&endpoint)
+        .get(&url)
         .header("Authorization", format!("Bearer {}", api_key))
         .timeout(std::time::Duration::from_secs(10))
         .send()
@@ -199,9 +208,11 @@ pub async fn test_api_connection(endpoint: String, api_key: String) -> Result<Va
         .map_err(|e| format!("连接失败: {}", e))?;
 
     let status = resp.status();
-    if status.is_success() || status.as_u16() == 401 {
-        // 401 means the endpoint is reachable but key is wrong - still a successful connection
-        Ok(serde_json::json!({ "ok": true, "msg": "API 端点可访问" }))
+    if status.is_success() {
+        Ok(serde_json::json!({ "ok": true, "msg": "连接成功！API 可用" }))
+    } else if status.as_u16() == 401 || status.as_u16() == 403 {
+        // 端点可达但 Key 无效，不能当作成功
+        Ok(serde_json::json!({ "ok": false, "msg": format!("API Key 无效或已过期 (HTTP {})", status.as_u16()) }))
     } else {
         Ok(serde_json::json!({ "ok": false, "msg": format!("HTTP {}", status.as_u16()) }))
     }

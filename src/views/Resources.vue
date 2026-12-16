@@ -9,6 +9,7 @@ import {
   PhGlobe,
   PhChatCircleText,
   PhArrowsDownUp,
+  PhStorefront,
 } from '@phosphor-icons/vue'
 import {
   ChevronLeft,
@@ -36,11 +37,12 @@ import { Dialog } from '../lib/useDialog'
 import ResourceMigrateDialog from '../components/ResourceMigrateDialog.vue'
 import BundledCards from '../components/BundledCards.vue'
 import BundledPresets from '../components/BundledPresets.vue'
+import MarketView from './Market.vue'
 import AppTooltip from '../components/AppTooltip.vue'
 
 const { t } = useI18n()
 const isTauri = !!(window as any).__TAURI_INTERNALS__
-const activeTab = ref<'characters' | 'worlds' | 'chats' | 'presets' | 'regex' | 'bundled' | 'bundledPresets'>('characters')
+const activeTab = ref<'characters' | 'worlds' | 'chats' | 'presets' | 'regex' | 'bundled' | 'bundledPresets' | 'market'>('characters')
 
 const showMigrateDialog = ref(false)
 
@@ -330,9 +332,9 @@ const importWorld = () => {
   })
 }
 
-window.addEventListener('character-card-imported', () => {
+const handleCardImportedEvent = () => {
   loadCharacterCards()
-})
+}
 
 // ── 分页 ─────────────────────────────────────────────
 const currentPage = ref(1)
@@ -493,7 +495,8 @@ const refreshCurrent = () => {
   else if (activeTab.value === 'worlds') loadWorldInfos()
   else if (activeTab.value === 'presets') loadPresets()
   else if (activeTab.value === 'regex') loadRegexScripts()
-  else loadChats()
+  else if (activeTab.value === 'chats') loadChats()
+  // bundled / bundledPresets / market 标签由子组件自行管理加载
 }
 
 // 格式化时间：从文件名解析
@@ -507,6 +510,12 @@ function parseChatDate(fileName: string): string {
 }
 
 // ── 预设管理 ─────────────────────────────────────────────
+const PRESET_CATEGORY_LABELS: Record<string, string> = {
+  openai: 'OpenAI 设置', textgen: 'TextGen 设置', novel: 'NovelAI 设置',
+  kobold: 'Kobold 设置', instruct: 'Instruct 模板', context: 'Context 模板',
+  sysprompt: '系统提示词', reasoning: 'Reasoning 模板',
+}
+const presetCategoryLabel = (cat: string) => PRESET_CATEGORY_LABELS[cat] || cat
 const loadPresets = async () => {
   loading.value = true
   errorMsg.value = ''
@@ -530,9 +539,22 @@ const importPreset = async () => {
     })
     if (!selected) return
     const paths = Array.isArray(selected) ? selected : [selected]
-    const category = 'context' // default to context, user can change later
     for (const path of paths) {
       try {
+        // 根据预设内容判断类型：OpenAI 预设必须落到 default-user/OpenAI Settings 才能被酒馆识别
+        let category = 'openai'
+        try {
+          const bytes = await invoke<number[]>('read_local_file', { path })
+          const text = new TextDecoder().decode(new Uint8Array(bytes))
+          const obj = JSON.parse(text)
+          if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
+            if (Array.isArray(obj.prompts) || obj.chat_completion_source !== undefined || obj.openai_max_tokens !== undefined) {
+              category = 'openai'
+            } else if (obj.story_string !== undefined || obj.chat_start !== undefined) {
+              category = 'context'
+            }
+          }
+        } catch { /* 无法读取/解析时默认 openai */ }
         await invoke('import_preset_file', { sourcePath: path, category, fileName: null })
         toast.success(t('resources.presets.importSuccessMsg', { name: path.split('/').pop() || path }))
       } catch (e: any) {
@@ -620,6 +642,7 @@ const deleteSingleRegex = async (fileName: string, event: Event) => {
 }
 
 onMounted(async () => {
+  window.addEventListener('character-card-imported', handleCardImportedEvent)
   await loadCharacterCards()
   await loadWorldInfos()
   await loadChats()
@@ -628,6 +651,7 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  window.removeEventListener('character-card-imported', handleCardImportedEvent)
   revokeAllThumbs()
 })
 </script>
@@ -803,6 +827,20 @@ onUnmounted(() => {
       >
         <Settings :size="16" />
         {{ '内置预设' }}
+      </button>
+      <button
+        :class="[
+          'px-4 py-2 rounded-lg text-sm font-medium transition-all duration-200 flex items-center gap-2',
+          activeTab === 'market'
+            ? 'text-[#e6b422] shadow-sm'
+            : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/50 dark:hover:bg-slate-700/50',
+        ]"
+        :style="activeTab === 'market' ? { background: '#3a2a1a', border: '1px solid rgba(230, 180, 34, 0.3)' } : {}"
+        type="button"
+        @click="activeTab = 'market'"
+      >
+        <PhStorefront :size="16" weight="duotone" />
+        像素酒馆集市
       </button>
     </div>
 
@@ -1276,7 +1314,7 @@ onUnmounted(() => {
             <div class="flex-1 min-w-0">
               <div class="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">{{ preset.file_name }}</div>
               <div class="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                <span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-700 text-xs">{{ preset.category }}</span>
+                <span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-700 text-xs">{{ presetCategoryLabel(preset.category) }}</span>
                 <span class="ml-2">{{ formatSize(preset.size) }}</span>
               </div>
             </div>
@@ -1319,6 +1357,11 @@ onUnmounted(() => {
       <!-- ─── 内置预设 ─── -->
       <div v-else-if="activeTab === 'bundledPresets'" class="animate-in fade-in slide-in-from-bottom-2 duration-300">
         <BundledPresets @preset-imported="loadPresets()" />
+      </div>
+
+      <!-- ─── 像素酒馆角色卡集市 ─── -->
+      <div v-else-if="activeTab === 'market'" class="animate-in fade-in slide-in-from-bottom-2 duration-300 h-full min-h-[560px]">
+        <MarketView />
       </div>
     </div>
   </div>

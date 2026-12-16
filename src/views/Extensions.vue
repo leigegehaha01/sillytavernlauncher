@@ -360,7 +360,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, computed, watch } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
 import { openUrl as tauriOpenUrl } from '@tauri-apps/plugin-opener'
 import { useI18n } from 'vue-i18n'
@@ -392,6 +392,7 @@ const { extensions, loading, fetchExtensions, updateExtensionCache } = useExtens
 
 const selectedVersion = ref<{ version: string; path: string } | null>(null)
 const showOfficial = ref(false)
+watch(showOfficial, () => { currentPage.value = 1 })
 const autoRepairGit = ref(true)
 const repairingId = ref<string | null>(null)
 
@@ -494,7 +495,7 @@ const loadVersions = async () => {
     }
 
     const config: any = await invoke('get_app_config')
-    autoRepairGit.value = config.auto_repair_git ?? true
+    autoRepairGit.value = config.autoRepairGit ?? true
   } catch (e) {
     console.error(e)
   }

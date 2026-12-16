@@ -74,9 +74,26 @@ onMounted(() => {
 
   if (route.query.action === 'one_click_start') {
     startOneClickSetup(t('oneClick.starting'))
-    setTimeout(() => {
+    setTimeout(async () => {
       simulateClickEffect('btn-console-start')
-      startProcess()
+      if (status.value === 2) {
+        // 酒馆已经在运行
+        updateOneClickMessage(t('oneClick.started'))
+        setTimeout(() => {
+          finishOneClickSetup()
+          router.replace({ query: {} })
+        }, 2000)
+        return
+      }
+      const started = await startProcess()
+      if (!started) {
+        // startProcess 因前置条件不足提前返回（如 Node 版本不够），不再空等
+        updateOneClickMessage(t('oneClick.startFailed'))
+        setTimeout(() => {
+          finishOneClickSetup()
+          router.replace({ query: {} })
+        }, 2000)
+      }
     }, 1000)
   }
 })

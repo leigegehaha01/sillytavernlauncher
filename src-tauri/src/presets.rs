@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
+use crate::deep_tavern::validate_plain_name;
 use tauri::AppHandle;
 
 // ── 数据结构 ─────────────────────────────────────────────
@@ -21,19 +22,44 @@ pub struct RegexFile {
 }
 
 // ── 预设目录 ─────────────────────────────────────────────
-
-fn get_presets_dir(app: &AppHandle) -> PathBuf {
+//
+// SillyTavern 1.18+ 把预设按类型分散在 default-user/ 下的不同子目录里，
+// 而不是统一放在 data/presets/ 下。映射如下（参见 sillytavern/src/constants.js
+// 的 USER_DIRECTORY_TEMPLATE）：
+//   openai    -> default-user/OpenAI Settings
+//   novel     -> default-user/NovelAI Settings
+//   kobold    -> default-user/KoboldAI Settings
+//   textgen   -> default-user/TextGen Settings
+//   instruct  -> default-user/instruct
+//   context   -> default-user/context
+//   sysprompt -> default-user/sysprompt
+//   reasoning -> default-user/reasoning
+fn get_user_root_dir(app: &AppHandle) -> PathBuf {
     let st_data = crate::utils::get_st_data_dir(app);
-    st_data.join("presets")
+    st_data.join("default-user")
 }
 
 fn get_regex_dir(app: &AppHandle) -> PathBuf {
-    let st_data = crate::utils::get_st_data_dir(app);
-    st_data.join("extensions").join("regex")
+    get_user_root_dir(app).join("extensions").join("regex")
+}
+
+fn category_subdir(category: &str) -> Option<&'static str> {
+    match category {
+        "openai" => Some("OpenAI Settings"),
+        "novel" => Some("NovelAI Settings"),
+        "kobold" => Some("KoboldAI Settings"),
+        "textgen" => Some("TextGen Settings"),
+        "instruct" => Some("instruct"),
+        "context" => Some("context"),
+        "sysprompt" => Some("sysprompt"),
+        "reasoning" => Some("reasoning"),
+        _ => None,
+    }
 }
 
 fn get_preset_category_dir(app: &AppHandle, category: &str) -> PathBuf {
-    get_presets_dir(app).join(category)
+    let sub = category_subdir(category).unwrap_or(category);
+    get_user_root_dir(app).join(sub)
 }
 
 /// 预设子目录列表（这些是 SillyTavern 的内置预设类型）
@@ -88,11 +114,10 @@ fn scan_json_files(dir: &PathBuf) -> Result<Vec<PresetFile>, String> {
 pub async fn list_presets(app: AppHandle) -> Result<Vec<PresetFile>, String> {
     let app_clone = app.clone();
     tokio::task::spawn_blocking(move || {
-        let presets_dir = get_presets_dir(&app_clone);
         let mut all = Vec::new();
 
         for cat in PRESET_CATEGORIES {
-            let cat_dir = presets_dir.join(cat);
+            let cat_dir = get_preset_category_dir(&app_clone, cat);
             if cat_dir.exists() {
                 if let Ok(mut files) = scan_json_files(&cat_dir) {
                     for f in &mut files {
@@ -135,6 +160,7 @@ pub async fn import_preset_file(
                 .to_string_lossy()
                 .to_string()
         });
+        validate_plain_name(&target_name)?;
 
         let cat_dir = get_preset_category_dir(&app_clone, &category);
         if !cat_dir.exists() {
@@ -162,9 +188,7 @@ pub async fn read_preset_file(
     if !PRESET_CATEGORIES.contains(&category.as_str()) {
         return Err("不支持的预设类型".to_string());
     }
-    if file_name.contains("..") || file_name.contains('/') || file_name.contains('\\') {
-        return Err("文件名不合法".to_string());
-    }
+    validate_plain_name(&file_name)?;
 
     let app_clone = app.clone();
     tokio::task::spawn_blocking(move || {
@@ -173,6 +197,46 @@ pub async fn read_preset_file(
             return Err("文件不存在".to_string());
         }
         fs::read_to_string(&path).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn save_preset_file(
+    app: AppHandle,
+    category: String,
+    file_name: String,
+    content: String,
+    overwrite: Option<bool>,
+) -> Result<(), String> {
+    if !PRESET_CATEGORIES.contains(&category.as_str()) {
+        return Err(format!("不支持的预设类型: {}", category));
+    }
+    validate_plain_name(&file_name)?;
+    let lower = file_name.to_ascii_lowercase();
+    if !lower.ends_with(".json") {
+        return Err("文件名必须以 .json 结尾".to_string());
+    }
+
+    // 校验 JSON 内容合法性
+    if let Err(e) = serde_json::from_str::<serde_json::Value>(&content) {
+        return Err(format!("JSON 解析失败: {}", e));
+    }
+
+    let allow_overwrite = overwrite.unwrap_or(false);
+    let app_clone = app.clone();
+    tokio::task::spawn_blocking(move || {
+        let cat_dir = get_preset_category_dir(&app_clone, &category);
+        if !cat_dir.exists() {
+            fs::create_dir_all(&cat_dir).map_err(|e| format!("创建目录失败: {}", e))?;
+        }
+        let dest = cat_dir.join(&file_name);
+        if dest.exists() && !allow_overwrite {
+            return Err(format!("同名预设 {} 已存在", file_name));
+        }
+        fs::write(&dest, content.as_bytes()).map_err(|e| format!("写入文件失败: {}", e))?;
+        Ok(())
     })
     .await
     .map_err(|e| e.to_string())?
@@ -191,9 +255,11 @@ pub async fn delete_presets(
     tokio::task::spawn_blocking(move || {
         let mut errors = Vec::new();
         for item in items {
-            if item.file_name.contains("..") || item.file_name.contains('/')
-                || item.file_name.contains('\\')
-            {
+            if !PRESET_CATEGORIES.contains(&item.category.as_str()) {
+                errors.push(format!("跳过非法预设类型: {}", item.category));
+                continue;
+            }
+            if validate_plain_name(&item.file_name).is_err() {
                 errors.push(format!("跳过非法文件名: {}", item.file_name));
                 continue;
             }
@@ -279,6 +345,7 @@ pub async fn import_regex_script(
                 .to_string_lossy()
                 .to_string()
         });
+        validate_plain_name(&target_name)?;
 
         let dir = get_regex_dir(&app_clone);
         if !dir.exists() {
@@ -311,7 +378,7 @@ pub async fn delete_regex_scripts(
         let dir = get_regex_dir(&app_clone);
         let mut errors = Vec::new();
         for name in file_names {
-            if name.contains("..") || name.contains('/') || name.contains('\\') {
+            if validate_plain_name(&name).is_err() {
                 errors.push(format!("跳过非法文件名: {}", name));
                 continue;
             }
@@ -327,6 +394,49 @@ pub async fn delete_regex_scripts(
         } else {
             Err(errors.join("; "))
         }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+// ── 在线预设导入（从 bytes）─────────────────────────────────
+
+#[tauri::command]
+pub async fn save_preset_from_bytes(
+    app: AppHandle,
+    bytes: Vec<u8>,
+    category: String,
+    file_name: String,
+) -> Result<(), String> {
+    // 安全检查
+    validate_plain_name(&file_name)?;
+    if !file_name.to_lowercase().ends_with(".json") {
+        return Err("文件名必须以 .json 结尾".to_string());
+    }
+    if !PRESET_CATEGORIES.contains(&category.as_str()) {
+        return Err(format!("不支持的预设类型: {}", category));
+    }
+    // 校验 JSON 内容合法性，避免把 HTML 错误页等损坏内容写入预设目录
+    if let Err(e) = serde_json::from_slice::<serde_json::Value>(&bytes) {
+        return Err(format!("预设内容不是合法 JSON: {}", e));
+    }
+
+    let actual_category = category.clone();
+
+    let app_clone = app.clone();
+    tokio::task::spawn_blocking(move || {
+        let cat_dir = get_preset_category_dir(&app_clone, &actual_category);
+        if !cat_dir.exists() {
+            fs::create_dir_all(&cat_dir).map_err(|e| format!("创建目录失败: {}", e))?;
+        }
+
+        let dest = cat_dir.join(&file_name);
+        if dest.exists() {
+            return Err(format!("同名预设已存在：{}", file_name));
+        }
+
+        fs::write(&dest, &bytes).map_err(|e| format!("写入文件失败: {}", e))?;
+        Ok(())
     })
     .await
     .map_err(|e| e.to_string())?

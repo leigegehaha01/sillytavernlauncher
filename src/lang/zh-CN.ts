@@ -1,5 +1,6 @@
 export default {
   common: {
+    copySuccess: '已复制到剪贴板',
     confirm: '确认',
     cancel: '取消',
     save: '保存',
@@ -70,8 +71,12 @@ export default {
     tools: '工具',
     smallTools: '小工具',
     resources: '资源',
-    resourceManagement: '资源管理',
+    resourceManagement: '我的角色卡',
     settings: '设置',
+    pixelTavern: '像素酒馆',
+    market: '角色卡集市',
+    plugins: '常用插件',
+    wiki: '酒馆 Wiki',
   },
   deepseek: {
     title: '酒馆专属大模型',
@@ -304,6 +309,7 @@ export default {
     // 日志和性能
     loggingPerformance: '性能优化',
     loggingPerformanceDesc: '缓存管理与加载策略',
+    loggingTitle: '日志与调试',
     lazyLoadCharacters: '延迟加载角色卡',
     lazyLoadCharactersDesc: '按需加载，加快首屏启动',
     memoryCacheCapacity: '内存缓存容量限制',
@@ -445,6 +451,7 @@ export default {
     done: '完成',
   },
   extensions: {
+    manifestNotFound: '扩展包中未找到 manifest.json，不是有效的酒馆扩展',
     title: '扩展管理',
     subtitle: '管理酒馆已安装的第三方扩展',
     installExtension: '安装扩展',
@@ -611,7 +618,8 @@ export default {
     failedToOpen: '无法打开链接',
   },
   resources: {
-    title: '资源管理',
+    loadFailed: '加载失败',
+    title: '我的角色卡',
     addCharacterCard: '添加角色卡',
     addWorldInfo: '添加世界书',
     characterCards: '角色卡',
@@ -837,6 +845,8 @@ export default {
     creditsDesc: '本项目使用到的开源技术与第三方库，感谢所有贡献者的付出',
     creditsLink: '访问',
     creditsItems: {
+      githubProxy: 'GitHub 加速镜像服务',
+      ghfast: 'GitHub 文件加速访问',
       // 框架
       tauri: '构建轻量级、安全的桌面应用',
       vue: '渐进式 JavaScript 框架',

@@ -101,8 +101,13 @@ const description = computed(() => {
 
 const worldEntriesCount = computed<number>(() => {
   if (!info.value) return 0
-  const v = getValueByPath<number | undefined>(info.value as any, 'worldInfo.entries.length', 0 as any)
-  return typeof v === 'number' && Number.isFinite(v) ? v : 0
+  const wi = (info.value as any)?.worldInfo
+  if (!wi) return 0
+  const entries = wi.entries
+  if (Array.isArray(entries)) return entries.length
+  if (typeof wi.entryCount === 'number') return wi.entryCount
+  if (entries && typeof entries === 'object') return Object.keys(entries).length
+  return 0
 })
 
 const worldInfoName = computed(() => {

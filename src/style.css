@@ -603,3 +603,135 @@ select option {
 /* --- DaTailwind: make sure content area also dark --- */
 .bg-slate-50\\/50 { background-color: #120c08 !important; }
 .dark .bg-slate-950\\/50 { background-color: #120c08 !important; }
+
+
+/* === Christmas Special Edition Decorations === */
+.santa-hat {
+  position: absolute;
+  top: -11px;
+  right: -11px;
+  width: 27px;
+  height: 25px;
+  transform: rotate(18deg);
+  pointer-events: none;
+  z-index: 5;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45));
+}
+.santa-hat .hat-body {
+  position: absolute;
+  display: block;
+  left: 10%;
+  top: 24%;
+  width: 82%;
+  height: 70%;
+  background: linear-gradient(180deg, #f24a42, #b81f32);
+  clip-path: polygon(55% 0, 100% 100%, 0 100%);
+  border-radius: 3px;
+}
+.santa-hat .hat-brim {
+  position: absolute;
+  display: block;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 28%;
+  background: #fffaf0;
+  border-radius: 5px;
+  box-shadow: 0 1px 0 rgba(80, 40, 20, 0.35);
+}
+.santa-hat .hat-pom {
+  position: absolute;
+  display: block;
+  right: -3%;
+  bottom: 7%;
+  width: 30%;
+  height: 30%;
+  border-radius: 50%;
+  background: #fffaf0;
+  box-shadow: 0 1px 0 rgba(80, 40, 20, 0.3);
+}
+
+.xmas-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 9px;
+  line-height: 1;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #b81f32, #1e7a46 55%, #b81f32);
+  color: #fff6dc;
+  border: 1px solid rgba(255, 221, 150, 0.55);
+  letter-spacing: 0.02em;
+  box-shadow: 0 0 8px rgba(255, 190, 90, 0.3);
+  white-space: nowrap;
+  font-weight: 700;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.4);
+  animation: xmas-pill-glow 2.8s ease-in-out infinite;
+}
+@keyframes xmas-pill-glow {
+  0%, 100% { box-shadow: 0 0 6px rgba(255, 190, 90, 0.22); }
+  50% { box-shadow: 0 0 12px rgba(255, 190, 90, 0.5); }
+}
+
+.xmas-garland {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 11px;
+  pointer-events: none;
+  z-index: 2;
+  background:
+    linear-gradient(90deg, transparent, rgba(60, 130, 76, 0.85) 10%, rgba(60, 130, 76, 0.85) 90%, transparent) center 0 / 100% 2px no-repeat,
+    radial-gradient(circle, #ffd86b 0 2px, rgba(255, 216, 107, 0) 3.4px) 0 3px / 26px 9px repeat-x,
+    radial-gradient(circle, #ff6b6b 0 2px, rgba(255, 107, 107, 0) 3.4px) 13px 3px / 26px 9px repeat-x;
+  animation: xmas-garland-twinkle 2.4s ease-in-out infinite alternate;
+}
+@keyframes xmas-garland-twinkle {
+  0% { opacity: 0.55; }
+  100% { opacity: 1; }
+}
+
+.xmas-sidebar {
+  position: relative;
+}
+.xmas-sidebar::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 9px;
+  pointer-events: none;
+  z-index: 3;
+  background:
+    linear-gradient(90deg, transparent, rgba(60, 130, 76, 0.8) 12%, rgba(60, 130, 76, 0.8) 88%, transparent) center 0 / 100% 2px no-repeat,
+    radial-gradient(circle, #ffd86b 0 1.8px, rgba(255, 216, 107, 0) 3px) 0 2px / 22px 8px repeat-x,
+    radial-gradient(circle, #ff6b6b 0 1.8px, rgba(255, 107, 107, 0) 3px) 11px 2px / 22px 8px repeat-x;
+  animation: xmas-garland-twinkle 2.4s ease-in-out infinite alternate;
+}
+
+.xmas-festive-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+  padding: 6px 16px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(192, 57, 43, 0.24), rgba(30, 122, 70, 0.24) 50%, rgba(192, 57, 43, 0.24));
+  border: 1px solid rgba(255, 215, 130, 0.35);
+  color: #ffe7b0;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-align: center;
+  box-shadow: 0 0 18px rgba(255, 190, 80, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+.xmas-festive-banner b {
+  color: #ffd777;
+}
+.xmas-festive-banner .xmas-banner-dim {
+  color: #d9b98f;
+}

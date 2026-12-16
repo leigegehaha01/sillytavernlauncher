@@ -47,7 +47,6 @@ const handleOverlayClick = () => {
         class="modal-content relative mb-12 bg-white w-full max-w-240 min-h-150 rounded-4xl shadow-modal border border-slate-100 overflow-hidden transition-all duration-300"
         @click.stop
       >
-        >
         <header class="app-titlebar h-14 shrink-0 flex items-center justify-between px-6 z-60">
           <div v-if="title" class="flex items-center gap-2.5 w-40">
             <span class="font-black text-xl tracking-tight text-slate-800 text-nowrap">
@@ -62,7 +61,6 @@ const handleOverlayClick = () => {
                 class="h-8 w-8 rounded-lg flex items-center justify-center text-slate-400 hover:bg-red-500 hover:text-white transition-colors"
                 @click="closeModal"
               >
-                >
                 <X class="w-4 h-4" />
               </button>
             </div>

@@ -14,14 +14,13 @@ fn client() -> reqwest::Client {
 
 fn auth_headers(session_cookie: &str, user_id: &str) -> HeaderMap {
     let mut headers = HeaderMap::new();
-    headers.insert(
-        COOKIE,
-        HeaderValue::from_str(&format!("session={}", session_cookie)).unwrap(),
-    );
-    headers.insert(
-        "New-Api-User",
-        HeaderValue::from_str(user_id).unwrap(),
-    );
+    let clean_cookie = session_cookie.replace(['\r', '\n'], "");
+    let clean_user = user_id.replace(['\r', '\n'], "");
+    let cookie_val = HeaderValue::from_str(&format!("session={}", clean_cookie))
+        .unwrap_or_else(|_| HeaderValue::from_static(""));
+    let user_val = HeaderValue::from_str(&clean_user).unwrap_or_else(|_| HeaderValue::from_static(""));
+    headers.insert(COOKIE, cookie_val);
+    headers.insert("New-Api-User", user_val);
     headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
     headers
 }
@@ -273,9 +272,10 @@ pub async fn tavern_create_token(
         if let Some(obj) = enriched.as_object_mut() {
             obj.insert("extracted_key".to_string(), Value::String(extracted_key.to_string()));
         }
+        let key_prefix: String = extracted_key.chars().take(8).collect();
         tracing::info!("Token created, extracted key length: {}, starts_with: {}",
             extracted_key.len(),
-            if extracted_key.len() >= 8 { &extracted_key[..8] } else { "" }
+            key_prefix
         );
         Ok(enriched)
     } else {

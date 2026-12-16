@@ -27,14 +27,7 @@ async fn kill_processes_using_path(path: &PathBuf) -> Result<(), String> {
 
     let _ = cmd.status().await;
 
-    // 额外尝试：使用 taskkill 终止 git.exe 进程
-    let mut taskkill_cmd = tokio::process::Command::new("taskkill");
-    taskkill_cmd
-        .args(["/F", "/IM", "git.exe", "/T"])
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .creation_flags(0x08000000);
-    let _ = taskkill_cmd.status().await;
+    // 不再使用 taskkill /IM git.exe 全局兜底，避免误杀其它 git 进程
 
     Ok(())
 }

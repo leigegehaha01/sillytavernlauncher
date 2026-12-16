@@ -1267,7 +1267,7 @@ watch(
                 <PhActivity :size="20" weight="duotone" />
               </div>
               <div class="header-info">
-                <span class="title">{{ t('tavern.loggingPerformance') }}</span>
+                <span class="title">{{ t('tavern.loggingTitle') }}</span>
                 <span class="desc">{{ t('tavern.loggingDesc') }}</span>
               </div>
             </div>

@@ -5,8 +5,19 @@
       <div class="absolute top-0 right-0 w-48 h-48 rounded-full opacity-10" style="background: radial-gradient(circle, #e6b422 0%, transparent 70%);"></div>
       <div class="absolute bottom-0 left-0 w-36 h-36 rounded-full opacity-08" style="background: radial-gradient(circle, #d4a574 0%, transparent 70%);"></div>
       <div class="relative z-10 flex flex-col items-center justify-center gap-4">
-        <div class="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl flex items-center justify-center overflow-hidden" style="box-shadow: 0 0 30px rgba(230, 180, 34, 0.25);">
-          <img src="../assets/logo.png" alt="Tavern Deepseek" class="w-full h-full object-cover" />
+        <div class="relative w-20 h-20 sm:w-24 sm:h-24">
+          <div class="w-full h-full rounded-2xl flex items-center justify-center overflow-hidden" style="box-shadow: 0 0 30px rgba(230, 180, 34, 0.25);">
+            <img src="../assets/logo.png" alt="Tavern Deepseek" class="w-full h-full object-cover" />
+          </div>
+          <!-- 圣诞帽 -->
+          <span class="santa-hat" style="width: 46px; height: 42px; top: -18px; right: -16px;" aria-hidden="true">
+            <i class="hat-body"></i>
+            <i class="hat-brim"></i>
+            <i class="hat-pom"></i>
+          </span>
+        </div>
+        <div class="flex items-center gap-2 px-3 py-1 rounded-full" style="background: linear-gradient(90deg, rgba(184,31,50,.35), rgba(30,122,70,.35)); border: 1px solid rgba(255,221,150,.45);">
+          <span class="text-xs font-bold tracking-wider" style="color: #ffe7b0;">🎄 圣诞特别版 · Merry Christmas 🎁</span>
         </div>
         <h1 class="text-2xl sm:text-3xl font-bold text-center tracking-wider" style="font-family: Georgia, 'Times New Roman', serif; color: #e6b422; text-shadow: 0 0 15px rgba(230, 180, 34, 0.3), 0 2px 4px rgba(0, 0, 0, 0.5);">
           Silly Tavern 开启！
@@ -41,6 +52,49 @@
           </span>
         </div>
       </div>
+    </div>
+
+    <!-- 像素酒馆注册/登录提示：登录后自动配置 API，无需繁琐配置 -->
+    <div class="w-full rounded-2xl px-5 py-4 flex items-center justify-between gap-4 flex-wrap shrink-0"
+      style="background: linear-gradient(135deg, rgba(13, 16, 15, 0.95), rgba(27, 32, 28, 0.92)); border: 1px solid rgba(229, 182, 91, 0.35); box-shadow: 0 0 24px rgba(229, 182, 91, 0.08);">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+          style="background: rgba(229, 182, 91, 0.14); border: 1px solid rgba(229, 182, 91, 0.4);">
+          <BeerIcon class="w-5 h-5" style="color: #e5b65b;" />
+        </div>
+        <div class="min-w-0">
+          <template v-if="ptAccount?.loggedIn">
+            <div class="text-sm font-bold" style="color: #82e0aa;">
+              像素酒馆已登录：{{ ptAccount.displayName || ptAccount.username }} · 酒馆专属大模型 API 已自动配置
+            </div>
+            <div class="text-xs mt-0.5" style="color: #9e7a5c;">
+              启动后即可直接在 SillyTavern 里聊天，无需再手动配置 API Key
+            </div>
+          </template>
+          <template v-else>
+            <div class="text-sm font-bold" style="color: #e5b65b;">
+              还没有配置 API？注册 / 登录像素酒馆即可自动配置 API，无需繁琐的 API 配置
+            </div>
+            <div class="text-xs mt-0.5" style="color: #9e7a5c;">
+              登录后自动获取酒馆专属大模型密钥（launch-tavern-chat）并写入 SillyTavern 的聊天 / TTS / 生图配置
+            </div>
+          </template>
+        </div>
+      </div>
+      <button
+        v-if="!ptAccount?.loggedIn"
+        class="shrink-0 px-4 py-2.5 rounded-xl text-sm font-bold transition-all active:scale-95 flex items-center gap-2"
+        style="background: linear-gradient(135deg, #e5b65b, #c2973c); color: #14110b; border: 2px solid #ffd986; box-shadow: 0 0 16px rgba(229, 182, 91, 0.2);"
+        @click="router.push('/api-config')">
+        <BeerIcon class="w-4 h-4" /> 注册 / 登录像素酒馆
+      </button>
+      <button
+        v-else
+        class="shrink-0 px-4 py-2.5 rounded-xl text-xs font-bold transition-all active:scale-95"
+        style="background: rgba(42, 30, 20, 0.7); color: #d4a574; border: 1px solid rgba(180, 140, 100, 0.25);"
+        @click="router.push('/pixel-tavern')">
+        查看像素酒馆介绍与设置
+      </button>
     </div>
 
     <!-- 中部：快捷目录 + 控制面板 -->
@@ -125,7 +179,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { invoke } from '@tauri-apps/api/core'
@@ -152,12 +206,13 @@ import {
   startProcess,
   stopProcess,
 } from '../lib/consoleState'
-import { openUrl } from '@tauri-apps/plugin-opener'
 import { Dialog } from '../lib/useDialog'
-import { toast } from 'vue-sonner'
 
 const { t } = useI18n()
 const router = useRouter()
+const isTauri = !!(window as any).__TAURI_INTERNALS__
+interface PtAccountLite { loggedIn: boolean; username: string; displayName: string }
+const ptAccount = ref<PtAccountLite | null>(null)
 const appVersion = ref('')
 const tavernVersion = ref('')
 const nodePath = ref('')
@@ -182,7 +237,7 @@ const dirs = [
   { id: 'data', label: t('home.dataDir'), icon: DatabaseIcon, action: () => openDir('data') },
   { id: 'logs', label: t('home.logsDir'), icon: FileTextIcon, action: () => openDir('logs') },
   { id: 'tavern', label: t('home.tavernDir'), icon: BeerIcon, action: () => openDir('tavern') },
-  { id: 'extension', label: t('home.extensionDir'), icon: PuzzleIcon, action: () => {} },
+  { id: 'extension', label: t('home.extensionDir'), icon: PuzzleIcon, action: () => openDir('extension') },
   { id: 'node', label: t('home.nodeDir'), icon: BoxIcon, action: () => openDir('node') },
   { id: 'git', label: t('home.gitDir'), icon: GitIcon, action: () => openDir('git') },
 ]
@@ -198,7 +253,16 @@ const checkUpdate = async () => {
       const latest = releases[0]
       latestOnlineVersion.value = latest.tag_name?.replace('v', '') || latest.name
       if (latestOnlineVersion.value && tavernVersion.value) {
-        hasUpdate.value = latestOnlineVersion.value !== tavernVersion.value
+        // 语义化版本比较：只有线上版本更高时才提示更新
+        const parse = (v: string) => v.replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0)
+        const pa = parse(latestOnlineVersion.value)
+        const pb = parse(tavernVersion.value)
+        let cmp = 0
+        for (let i = 0; i < 3; i++) {
+          const d = (pa[i] || 0) - (pb[i] || 0)
+          if (d !== 0) { cmp = d; break }
+        }
+        hasUpdate.value = cmp > 0
       }
     }
   } catch (_e) {
@@ -212,12 +276,12 @@ const fetchVersions = async () => {
     const appVer = await invoke<string>('get_app_version')
     appVersion.value = appVer
     localStorage.setItem('app_settings_app_version_cache', appVer)
-  } catch (_e) { appVersion.value = '2.0.0' }
+  } catch (_e) { appVersion.value = '' }
 
   try {
     const tavernVerItem: any = await invoke('get_tavern_version')
-    tavernVersion.value = tavernVerItem?.version || '1.12.11'
-  } catch (_e) { tavernVersion.value = '1.12.11' }
+    tavernVersion.value = tavernVerItem?.version || ''
+  } catch (_e) { tavernVersion.value = '' }
 
   try {
     const nodeInfo: any = await invoke('check_nodejs')
@@ -275,7 +339,15 @@ const handleToggleProcess = async () => {
   await startProcess()
 }
 
+const loadPtAccount = async () => {
+  if (!isTauri) return
+  try {
+    ptAccount.value = await invoke<PtAccountLite>('pt_session_status')
+  } catch (_e) { ptAccount.value = null }
+}
+
 onMounted(() => {
+  loadPtAccount()
   fetchVersions()
 })
 </script>

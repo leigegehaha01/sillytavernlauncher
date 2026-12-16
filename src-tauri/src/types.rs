@@ -81,6 +81,43 @@ pub struct LocalTavernItem {
     pub has_node_modules: bool,
 }
 
+/// 像素酒馆集成配置（启动器设置）
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(default, rename_all = "camelCase")]
+pub struct PixelTavernConfig {
+    /// 启动酒馆时自动把当前 API 供应商写入 SillyTavern
+    pub auto_apply_api: bool,
+    /// 自动配置 TTS 语音合成（tavern-speech / gemini tts）
+    pub auto_apply_tts: bool,
+    /// 自动配置图片生成（nano-banana-3 等）
+    pub auto_apply_image: bool,
+    /// 自动应用像素酒馆主题皮肤
+    pub apply_theme: bool,
+    /// 默认聊天模型（酒馆专属大模型）
+    pub preferred_model: String,
+    /// 默认 TTS 模型
+    pub tts_model: String,
+    /// 默认生图模型
+    pub image_model: String,
+    /// TTS 音色
+    pub tts_voice: String,
+}
+
+impl Default for PixelTavernConfig {
+    fn default() -> Self {
+        Self {
+            auto_apply_api: true,
+            auto_apply_tts: true,
+            auto_apply_image: true,
+            apply_theme: true,
+            preferred_model: "deepseek-tavern-v2-pro-ooc".to_string(),
+            tts_model: "tavern-speech-2.8-turbo".to_string(),
+            image_model: "gpt-image-2.6-flare".to_string(),
+            tts_voice: "female-tianmei".to_string(),
+        }
+    }
+}
+
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(default, rename_all = "camelCase")]
 pub struct AppConfig {
@@ -110,6 +147,9 @@ pub struct AppConfig {
     /// 酒馆数据模式：global / local
     #[serde(default = "default_data_mode")]
     pub data_mode: String,
+    /// 像素酒馆集成配置
+    #[serde(default)]
+    pub pixel_tavern: PixelTavernConfig,
 }
 
 fn default_data_mode() -> String {
@@ -177,6 +217,7 @@ impl Default for AppConfig {
             launch_mode: "normal".to_string(),
             network_proxy: NetworkProxyConfig::default(),
             data_mode: "global".to_string(),
+            pixel_tavern: PixelTavernConfig::default(),
         }
     }
 }
@@ -250,6 +291,8 @@ pub struct ReleaseAsset {
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct Release {
+    #[serde(default)]
+    pub id: u64,
     pub tag_name: String,
     pub name: String,
     pub body: String,

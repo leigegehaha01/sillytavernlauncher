@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <link rel="icon" type="image/svg+xml" href="/vite.svg" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Tavern Deepseek - 酒馆启动器</title>
+  <title>Tavern Deepseek - 酒馆启动器 · 圣诞特别版</title>
   <style type="text/css">
     body, html {
       margin: 0;
@@ -28,9 +28,11 @@
       justify-content: center;
       gap: 28px;
       background:
-        radial-gradient(ellipse at 50% 30%, rgba(230, 180, 34, 0.06) 0%, transparent 60%),
-        radial-gradient(ellipse at 30% 70%, rgba(212, 165, 116, 0.04) 0%, transparent 50%),
-        #120c08;
+        radial-gradient(circle at 20% 18%, rgba(255, 255, 255, 0.16) 0 1.5px, transparent 2.5px),
+        radial-gradient(circle at 78% 28%, rgba(255, 255, 255, 0.14) 0 1.5px, transparent 2.5px),
+        radial-gradient(circle at 62% 72%, rgba(255, 236, 180, 0.18) 0 1.5px, transparent 2.5px),
+        radial-gradient(ellipse at 50% 25%, rgba(70, 98, 154, 0.55) 0%, transparent 65%),
+        linear-gradient(180deg, #060e26 0%, #172c59 55%, #2b3f6e 100%);
     }
 
     .app-loader-logo {
@@ -44,8 +46,8 @@
     .app-loader {
       width: 40px;
       height: 40px;
-      border: 3px solid rgba(180, 140, 100, 0.2);
-      border-bottom-color: #d4a574;
+      border: 3px solid rgba(255, 220, 140, 0.22);
+      border-bottom-color: #ffd777;
       border-radius: 50%;
       animation: rotation 1s linear infinite;
     }
@@ -84,7 +86,7 @@
     <div class="app-loader-container">
       <img src="/src/assets/logo.png" alt="Tavern Deepseek" class="app-loader-logo" />
       <div class="app-loader"></div>
-      <div class="app-loader-text">酒馆正在准备中...</div>
+      <div class="app-loader-text">🎄 圣诞特别版 · 酒馆正在准备中...</div>
     </div>
   </div>
   <script type="module" src="/src/main.ts"></script>

@@ -1,6 +1,6 @@
 <script lang="ts">
 // Global promise to prevent concurrent loads across component instances
-let globalLoadConfigPromise: Promise<void> | null = null
+let globalLoadConfigPromise: Promise<any> | null = null
 </script>
 
 <script setup lang="ts">
@@ -285,86 +285,78 @@ const requiredNodeMajor = computed(() => {
 })
 
 const loadConfig = async () => {
-  if (globalLoadConfigPromise) return globalLoadConfigPromise
-
-  globalLoadConfigPromise = (async () => {
-    try {
-      // 先尝试从缓存中读取，实现秒开
-      const cachedConfig = localStorage.getItem('app_settings_config_cache')
-      if (cachedConfig) {
-        try {
-          config.value = JSON.parse(cachedConfig)
-          loading.value = false
-        } catch (e) {
-          console.error('缓存解析失败:', e)
-          loading.value = true
-        }
-      } else {
+  // 先用缓存快速渲染（期间禁止 watch 自动保存，避免把过期缓存写回后端）
+  isSyncing = true
+  try {
+    const cachedConfig = localStorage.getItem('app_settings_config_cache')
+    if (cachedConfig) {
+      try {
+        config.value = JSON.parse(cachedConfig)
+        loading.value = false
+      } catch (e) {
+        console.error('缓存解析失败:', e)
         loading.value = true
       }
-
-      // 后台静默获取最新配置
-      const res = await invoke<AppConfig>('get_app_config')
-
-      // 检查后端数据与当前状态是否不一致（只对比当前配置的关键字段）
-      let isDifferent = false
-      if (!cachedConfig) {
-        isDifferent = true
-      } else {
-        for (const key in res) {
-          if (JSON.stringify(res[key as keyof AppConfig]) !== JSON.stringify(config.value[key as keyof AppConfig])) {
-            isDifferent = true
-            break
-          }
-        }
-      }
-
-      if (isDifferent) {
-        // 避免触发 watch 的自动保存
-        isSyncing = true
-        config.value = { ...config.value, ...res }
-
-        // 立即应用主题和语言设置
-        setTheme(res.theme)
-        if (res.lang === 'auto') {
-          locale.value = getSystemLocale()
-        } else {
-          locale.value = res.lang
-        }
-
-        // 更新缓存并保留其他模块追加的数据
-        const currentCachedStr = localStorage.getItem('app_settings_config_cache')
-        let mergedConfig = { ...res }
-        if (currentCachedStr) {
-          try {
-            const cached = JSON.parse(currentCachedStr)
-            mergedConfig = { ...cached, ...res }
-          } catch (e) {}
-        }
-        localStorage.setItem('app_settings_config_cache', JSON.stringify(mergedConfig))
-      } else {
-        // 即使配置没有变化,也要确保主题和语言正确应用
-        setTheme(config.value.theme)
-        if (config.value.lang === 'auto') {
-          locale.value = getSystemLocale()
-        } else {
-          locale.value = config.value.lang
-        }
-      }
-
-      // 等待 DOM 更新后解除状态
-      await nextTick()
-      isSyncing = false
-    } catch (error) {
-      console.error('Failed to load config:', error)
-      toast.error(t('settings.loadFailed'))
-    } finally {
-      loading.value = false
-      globalLoadConfigPromise = null
+    } else {
+      loading.value = true
     }
-  })()
 
-  return globalLoadConfigPromise
+    // 复用进行中的请求，但结果写入当前实例的 config（支持组件重新挂载）
+    if (!globalLoadConfigPromise) {
+      globalLoadConfigPromise = invoke<AppConfig>('get_app_config')
+        .then(r => { return r })
+        .finally(() => { globalLoadConfigPromise = null }) as any
+    }
+    const res = await (globalLoadConfigPromise as unknown as Promise<AppConfig>)
+
+    let isDifferent = false
+    if (!cachedConfig) {
+      isDifferent = true
+    } else {
+      for (const key in res) {
+        if (JSON.stringify(res[key as keyof AppConfig]) !== JSON.stringify(config.value[key as keyof AppConfig])) {
+          isDifferent = true
+          break
+        }
+      }
+    }
+
+    if (isDifferent) {
+      config.value = { ...config.value, ...res }
+      setTheme(res.theme)
+      if (res.lang === 'auto') {
+        locale.value = getSystemLocale()
+      } else {
+        locale.value = res.lang
+      }
+      // 更新缓存并保留其他模块追加的数据
+      const currentCachedStr = localStorage.getItem('app_settings_config_cache')
+      let mergedConfig = { ...res }
+      if (currentCachedStr) {
+        try {
+          const cached = JSON.parse(currentCachedStr)
+          mergedConfig = { ...cached, ...res }
+        } catch (e) {}
+      }
+      localStorage.setItem('app_settings_config_cache', JSON.stringify(mergedConfig))
+    } else {
+      setTheme(config.value.theme)
+      if (config.value.lang === 'auto') {
+        locale.value = getSystemLocale()
+      } else {
+        locale.value = config.value.lang
+      }
+    }
+
+    // 等待 DOM 更新后解除状态
+    await nextTick()
+  } catch (error) {
+    console.error('Failed to load config:', error)
+    toast.error(t('settings.loadFailed'))
+  } finally {
+    loading.value = false
+    isSyncing = false
+  }
 }
 
 // 验证 URL 格式：必须是 http:// 或 https:// 开头
@@ -696,28 +688,30 @@ onMounted(() => {
             document.getElementById('node-settings')?.scrollIntoView({ behavior: 'smooth' })
 
             setTimeout(() => {
-              if (!isNodeVersionValid.value || nodeInfo.value.source === 'local') {
+              const afterOneClick = () => {
+                if (route.query.action === 'one_click_setup') {
+                  setTimeout(() => {
+                    router.push('/versions?action=one_click_setup_st')
+                  }, 3000)
+                } else if (route.query.action === 'install_node') {
+                  // 安装完成后回到控制台并继续启动酒馆
+                  setTimeout(() => {
+                    router.push('/console?action=one_click_start')
+                  }, 1500)
+                }
+              }
+              if (!isNodeVersionValid.value) {
                 simulateClickEffect('btn-install-node')
                 installNode()
-                  .then(() => {
-                    if (route.query.action === 'one_click_setup') {
-                      setTimeout(() => {
-                        router.push('/versions?action=one_click_setup_st')
-                      }, 3000)
-                    }
-                  })
-                  .catch(() => {
-                    if (route.query.action === 'one_click_setup') {
-                      setTimeout(() => {
-                        router.push('/versions?action=one_click_setup_st')
-                      }, 3000)
-                    }
-                  })
+                  .then(afterOneClick)
+                  .catch(afterOneClick)
               } else if (route.query.action === 'one_click_setup') {
                 updateOneClickMessage(t('oneClick.nodeInstalled'))
                 setTimeout(() => {
                   router.push('/versions?action=one_click_setup_st')
                 }, 3000)
+              } else if (route.query.action === 'install_node') {
+                router.push('/console?action=one_click_start')
               }
             }, 500) // 留出一点滚动动画的时间
           }, 300)
@@ -1312,7 +1306,7 @@ const testDirectConnection = async () => {
                 <div
                   class="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-900/30 flex items-center justify-center text-indigo-500"
                 >
-                  <PhBrowserWindow :size="18" weight="duotone" />
+                  <PhDesktop :size="18" weight="duotone" />
                 </div>
                 <div>
                   <div class="font-medium text-slate-700 dark:text-slate-300">

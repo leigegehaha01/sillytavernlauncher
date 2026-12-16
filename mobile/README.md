@@ -1,0 +1,45 @@
+# Tavern Deepseek 酒馆启动器 · 移动版 (Android / iOS)
+
+移动端与桌面版共享像素酒馆账号体系与内置 SillyTavern 1.19.1，核心能力：
+
+- **本地 SillyTavern**：把 SillyTavern 1.19.1 + Node.js 运行时打包进 App，手机上本机运行（127.0.0.1:11451），数据/角色卡/世界书/正则/预设/插件/API 配置均保存在手机本地。
+- **在线像素酒馆（推荐）**：点击「进入像素酒馆（在线）」打开应用内新页面访问 https://chat.xstavern.com/ ，也可用外部浏览器打开。
+- **API 快速配置**：可把自己的 OpenAI 兼容 API（Base URL / Key / 模型）一键写入本地 SillyTavern，同时统一上下文 1M、最大回复 2w 并开启自动连接。
+
+## 目录
+- `www/` 双端共用移动端界面（HTML/CSS/JS）
+- `android/` Android 原生工程（Java + WebView + JNI NodeMobile 18.20.4 + 前台服务）
+- `ios/` iOS 原生工程（Swift + WKWebView + NodeMobile.xcframework + XcodeGen 配置）
+
+## Android 构建
+需要 Android SDK/NDK、JDK 17+：
+```bash
+cd mobile/android
+./gradlew assembleRelease      # APK
+./gradlew bundleRelease        # AAB (Google Play)
+```
+产物：`app/build/outputs/apk/release/app-release.apk`、`app/build/outputs/bundle/release/app-release.aab`。
+- 当前 `keystore/` 为测试签名密钥，正式发布请替换为自己的发布 keystore。
+- 已内置 libnode.so（arm64-v8a，nodejs-mobile 18.20.4）、libc++_shared.so、sillytavern.zip（含移动端兼容补丁）。
+- 首次启动自动解压资源（约 340MB）并启动 Node；前台服务保持后台运行，通知栏显示状态。
+
+## iOS 构建
+需要 macOS + **Xcode**（本机当前只有 CLT，未执行 iOS 编译）：
+```bash
+cd mobile/ios
+./generate-project.sh   # 需要 brew install xcodegen（或已有 xcodegen）
+open TavernMobile.xcodeproj
+```
+选择签名 Team 后连接真机/模拟器运行。NodeMobile.xcframework 已就位，资源已同步。
+iOS 限制：切到外部 Safari 后 App 会被挂起，本地 ST 服务停止；因此本地模式使用「应用内打开」（WKWebView 与 Node 在同一 App 前台运行）。App Store 审核与 400MB 体积建议先用 TestFlight 验证。
+
+## 移动端对 SillyTavern 的兼容补丁（已打入资源）
+nodejs-mobile 的 Node 18.20.4 编译时未启用 ICU，因此修复了以下 Unicode 属性正则与 TextDecoder：
+- `node_modules/sillytavern-transformers/{src/tokenizers.js,dist/transformers.js,dist/transformers.min.js}`（`\p{L}` / `\p{N}` / `\p{P}` / `\p{Cc}` 等改为显式字符范围）
+- `node_modules/gpt-3-encoder/Encoder.js`、`node_modules/tiktoken/encoders/*`
+- `node_modules/webpack/lib/{RuntimeTemplate.js,cli.js,util/conventions.js,library/AssignLibraryPlugin.js}`（首次前端库编译需要）
+- `mobile-polyfill.mjs` + `server.js` 顶部引入（无 ICU 环境下忽略 TextDecoder 的 fatal 选项）
+
+## 发布产物（3.0.0）
+- `release/3.0.0/Tavern-Deepseek-3.0.0-android-arm64.apk`（145MB，测试签名）
+- `release/3.0.0/Tavern-Deepseek-3.0.0-android-arm64.aab`（159MB，测试签名）

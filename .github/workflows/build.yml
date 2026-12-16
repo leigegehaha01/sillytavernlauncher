@@ -11,7 +11,7 @@ permissions:
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
-  SILLYTAVERN_VERSION: "1.18.0"
+  SILLYTAVERN_VERSION: "1.19.1"
   NODE_VERSION: "22.12.0"
 
 jobs:
@@ -108,7 +108,7 @@ jobs:
             exit 0
           fi
 
-          # Extract: the zip contains SillyTavern-1.18.0/ top-level dir (capital S, T)
+          # Extract: the zip contains SillyTavern-1.19.1/ top-level dir (capital S, T)
           echo "📦 Extracting SillyTavern..."
           ST_RESOURCE="src-tauri/resources/sillytavern-${ST_VER}"
           mkdir -p src-tauri/resources/tmp-st
@@ -116,7 +116,7 @@ jobs:
           # Use unzip for all platforms (available in Git Bash on Windows)
           unzip -qo "${ST_ZIP}" -d src-tauri/resources/tmp-st/
 
-          # Rename SillyTavern-1.18.0 → sillytavern-1.18.0
+          # Rename SillyTavern-1.19.1 → sillytavern-1.19.1
           if [ -d "src-tauri/resources/tmp-st/SillyTavern-${ST_VER}" ]; then
             mv "src-tauri/resources/tmp-st/SillyTavern-${ST_VER}" "${ST_RESOURCE}"
             rmdir src-tauri/resources/tmp-st

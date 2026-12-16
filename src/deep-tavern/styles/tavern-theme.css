@@ -1,0 +1,278 @@
+/* ─────────────────────────────────────────────────────────────────────────────
+   DeepTavern 酒馆配色 CSS 变量 + 全局动画 keyframes
+   ───────────────────────────────────────────────────────────────────────────── */
+
+:root {
+  /* 主色 */
+  --tavern-gold: #e6b422;
+  --tavern-amber: #c49a70;
+  --tavern-amber-dark: #8b6914;
+
+  /* 木材底色 */
+  --tavern-dark-wood: #1a1410;
+  --tavern-mid-wood: #2a1e14;
+
+  /* 宝石色 */
+  --tavern-sapphire: #3498db;
+  --tavern-emerald: #27ae60;
+  --tavern-wine: #8b2500;
+
+  /* 羊皮纸 */
+  --tavern-parchment: #f5e6c8;
+  --tavern-parchment-dark: #d4c4a8;
+}
+
+/* ── P0 基础动画 keyframes ── */
+
+@keyframes slideInLeft {
+  from { transform: translateX(-20px); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+
+@keyframes slideInRight {
+  from { transform: translateX(20px); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+
+/* P1-09: 增强 fadeInUp，加入 scale 变化让卡牌入场更有"弹出"感 */
+@keyframes fadeInUp {
+  from { transform: translateY(10px) scale(0.8); opacity: 0; }
+  to { transform: translateY(0) scale(1); opacity: 1; }
+}
+
+/* P1-05: 金色脉冲呼吸光效 */
+@keyframes pulseGold {
+  0%, 100% { box-shadow: 0 0 4px rgba(230, 180, 34, 0.2); }
+  50% { box-shadow: 0 0 12px rgba(230, 180, 34, 0.4); }
+}
+
+@keyframes cursorBlink {
+  0%, 50% { opacity: 1; }
+  51%, 100% { opacity: 0; }
+}
+
+/* ── P1 新增动画 keyframes ── */
+
+/* P1-06: 烛光摇曳动画 — 模拟蜡烛火焰闪烁 */
+@keyframes candleFlicker {
+  0%   { transform: scaleY(1) scaleX(1) translateY(0); opacity: 1; }
+  10%  { transform: scaleY(1.04) scaleX(0.96) translateY(-1px); opacity: 0.95; }
+  20%  { transform: scaleY(0.96) scaleX(1.04) translateY(0px); opacity: 1; }
+  30%  { transform: scaleY(1.08) scaleX(0.93) translateY(-2px); opacity: 0.9; }
+  40%  { transform: scaleY(0.98) scaleX(1.02) translateY(-1px); opacity: 1; }
+  50%  { transform: scaleY(1.06) scaleX(0.95) translateY(-1px); opacity: 0.92; }
+  60%  { transform: scaleY(0.94) scaleX(1.06) translateY(0px); opacity: 1; }
+  70%  { transform: scaleY(1.03) scaleX(0.97) translateY(-2px); opacity: 0.88; }
+  80%  { transform: scaleY(1.07) scaleX(0.94) translateY(-1px); opacity: 0.95; }
+  90%  { transform: scaleY(0.97) scaleX(1.03) translateY(0px); opacity: 1; }
+  100% { transform: scaleY(1) scaleX(1) translateY(0); opacity: 1; }
+}
+
+/* P1-06: 加载画面淡出 */
+@keyframes fadeOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+/* P1-08: 生成指示器小火焰脉冲 */
+@keyframes miniFlamePulse {
+  0%, 100% { transform: scaleY(1) scaleX(1); opacity: 0.9; }
+  25% { transform: scaleY(1.1) scaleX(0.9); opacity: 1; }
+  50% { transform: scaleY(0.95) scaleX(1.05); opacity: 0.85; }
+  75% { transform: scaleY(1.05) scaleX(0.95); opacity: 0.95; }
+}
+
+/* ── P2 新增动画 keyframes ── */
+
+/* P2-10: 金色闪烁动画 — 连接检测中状态 */
+@keyframes statusDotPulse {
+  0%, 100% { opacity: 0.4; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.3); }
+}
+
+/* P2-06: 确认弹窗入场动画 */
+@keyframes confirmIn {
+  from { transform: scale(0.85); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+/* P2-05: 背景面板底部滑入动画 */
+@keyframes slideInUp {
+  from { transform: translateY(100%); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+/* ── P2-06 微交互全局 class ── */
+
+/* 按钮 hover 放大 + 金色发光 */
+.tavern-btn-hover {
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.tavern-btn-hover:hover {
+  transform: scale(1.02);
+  box-shadow: 0 0 8px rgba(230, 180, 34, 0.3);
+}
+
+/* 消息气泡 hover 微抬起 */
+.message-bubble-hover {
+  transition: transform 0.15s ease;
+}
+
+.message-bubble-hover:hover {
+  transform: translateY(-2px);
+}
+
+/* ── P2-07 Markdown 渲染样式 ── */
+
+.message-content {
+  white-space: normal;
+  word-break: break-word;
+  line-height: 1.6;
+}
+
+.message-content p {
+  margin: 0.4em 0;
+}
+
+.message-content strong {
+  color: var(--tavern-gold);
+}
+
+.message-content em {
+  font-style: italic;
+}
+
+.message-content code {
+  background: rgba(0, 0, 0, 0.3);
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-family: monospace;
+  color: var(--tavern-amber);
+}
+
+.message-content pre {
+  background: rgba(0, 0, 0, 0.4);
+  padding: 12px;
+  border-radius: 8px;
+  overflow-x: auto;
+  margin: 0.6em 0;
+}
+
+.message-content pre code {
+  background: none;
+  padding: 0;
+}
+
+.message-content ul,
+.message-content ol {
+  padding-left: 1.5em;
+  margin: 0.4em 0;
+}
+
+.message-content li {
+  margin: 0.2em 0;
+}
+
+.message-content blockquote {
+  border-left: 3px solid var(--tavern-amber-dark);
+  padding-left: 12px;
+  margin: 0.6em 0;
+  color: var(--tavern-parchment-dark);
+}
+
+.message-content h1,
+.message-content h2,
+.message-content h3,
+.message-content h4 {
+  color: var(--tavern-gold);
+  margin: 0.6em 0 0.3em;
+}
+
+.message-content a {
+  color: var(--tavern-sapphire);
+  text-decoration: underline;
+}
+
+.message-content hr {
+  border: none;
+  border-top: 1px solid rgba(180, 140, 100, 0.2);
+  margin: 0.8em 0;
+}
+
+.message-content table {
+  border-collapse: collapse;
+  margin: 0.6em 0;
+  width: 100%;
+}
+
+.message-content th,
+.message-content td {
+  border: 1px solid rgba(180, 140, 100, 0.2);
+  padding: 6px 10px;
+  text-align: left;
+}
+
+.message-content th {
+  background: rgba(0, 0, 0, 0.2);
+  color: var(--tavern-gold);
+}
+
+/* ── P2-09 错误状态 UI ── */
+
+.error-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(139, 37, 0, 0.3);
+  border: 1px solid var(--tavern-wine);
+  border-radius: 8px;
+  padding: 12px 16px;
+  margin: 8px 0;
+  animation: fadeInUp 0.3s ease;
+}
+
+.error-icon {
+  font-size: 18px;
+  flex-shrink: 0;
+}
+
+.error-text {
+  color: var(--tavern-parchment);
+  flex: 1;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.error-retry-btn {
+  background: var(--tavern-gold);
+  color: var(--tavern-dark-wood);
+  border: none;
+  padding: 4px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 12px;
+  transition: background 0.15s ease;
+  flex-shrink: 0;
+}
+
+.error-retry-btn:hover {
+  background: var(--tavern-amber);
+}
+
+.error-dismiss-btn {
+  background: transparent;
+  color: var(--tavern-parchment-dark);
+  border: none;
+  cursor: pointer;
+  font-size: 14px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  transition: color 0.15s ease;
+  flex-shrink: 0;
+}
+
+.error-dismiss-btn:hover {
+  color: var(--tavern-parchment);
+}

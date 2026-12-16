@@ -1,0 +1,86 @@
+name: Build iOS (unsigned)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'mobile/ios/**'
+      - 'mobile/www/**'
+      - '.github/workflows/ios.yml'
+
+jobs:
+  build-ios:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Prepare NodeMobile.xcframework
+        run: |
+          cd mobile/ios
+          curl -fL --retry 3 -o /tmp/nodejs-mobile-ios.zip \
+            https://github.com/nodejs-mobile/nodejs-mobile/releases/download/v18.20.4/nodejs-mobile-v18.20.4-ios.zip
+          rm -rf NodeMobile.xcframework
+          unzip -q /tmp/nodejs-mobile-ios.zip -d /tmp/nmios
+          cp -R /tmp/nmios/NodeMobile.xcframework ./NodeMobile.xcframework
+
+      - name: Prepare SillyTavern & web resources
+        run: |
+          cd mobile/ios
+          curl -fL --retry 3 -o /tmp/st-mobile.zip \
+            https://github.com/leigegehaha01/sillytavernlauncher/releases/download/v3.0.0/sillytavern-mobile-resources.zip
+          rm -rf TavernMobile/SillyTavern TavernMobile/www
+          mkdir -p TavernMobile/SillyTavern
+          unzip -q /tmp/st-mobile.zip -d TavernMobile/SillyTavern
+          cp -R ../www TavernMobile/www
+          mkdir -p TavernMobile/Resources
+          cp ../android/app/src/main/assets/st_config.yaml TavernMobile/Resources/st_config.yaml
+
+      - name: Build unsigned device app (.app / .ipa)
+        run: |
+          cd mobile/ios
+          xcodebuild -list -project TavernMobile.xcodeproj
+          set -o pipefail
+          xcodebuild -project TavernMobile.xcodeproj -scheme TavernMobile -configuration Release \
+            -sdk iphoneos -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee /tmp/ios-device-build.log | tail -80
+          APP=$(find build/DerivedData/Build/Products/Release-iphoneos -maxdepth 2 -name "TavernMobile.app" | head -1)
+          echo "APP=$APP"
+          test -d "$APP"
+          rm -rf Payload Tavern-Deepseek-3.0.0-ios-unsigned.ipa
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry Tavern-Deepseek-3.0.0-ios-unsigned.ipa Payload
+          ls -lh Tavern-Deepseek-3.0.0-ios-unsigned.ipa
+          du -sh "$APP"
+
+      - name: Build simulator app
+        run: |
+          cd mobile/ios
+          set -o pipefail
+          xcodebuild -project TavernMobile.xcodeproj -scheme TavernMobile -configuration Release \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/SimData \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee /tmp/ios-sim-build.log | tail -60
+          APP=$(find build/SimData/Build/Products/Release-iphonesimulator -maxdepth 2 -name "TavernMobile.app" | head -1)
+          echo "SIM_APP=$APP"
+          test -d "$APP"
+          rm -f Tavern-Deepseek-3.0.0-ios-simulator.zip
+          ditto -c -k --sequesterRsrc --keepParent "$APP" Tavern-Deepseek-3.0.0-ios-simulator.zip
+          ls -lh Tavern-Deepseek-3.0.0-ios-simulator.zip
+
+      - name: Upload iOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tavern-Deepseek-iOS-3.0.0
+          path: |
+            mobile/ios/Tavern-Deepseek-3.0.0-ios-unsigned.ipa
+            mobile/ios/Tavern-Deepseek-3.0.0-ios-simulator.zip
+          retention-days: 30

@@ -147,6 +147,15 @@ pub async fn install_extension_zip(
     for i in 0..archive.len() {
         let file = archive.by_index(i).map_err(|e| e.to_string())?;
         let name = file.name().to_string();
+        // 忽略 macOS 打包附带的元数据条目
+        if name.starts_with("__MACOSX/") || name == "__MACOSX" || name.ends_with(".DS_Store") {
+            continue;
+        }
+        // 顶层直接是文件（扁平包）时不存在公共根目录
+        if !name.contains('/') {
+            single_root = false;
+            break;
+        }
         let first_component = name.split('/').next().unwrap_or("").to_string();
 
         if root_dir.is_none() {
@@ -177,6 +186,18 @@ pub async fn install_extension_zip(
         }
     } else {
         file_stem.clone()
+    };
+
+    let final_id = {
+        let cleaned: String = final_id
+            .chars()
+            .filter(|c| !matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') && !c.is_control())
+            .collect();
+        let trimmed = cleaned.trim().trim_matches('.').to_string();
+        if trimmed.is_empty() || trimmed == "." || trimmed == ".." {
+            return Err("扩展包根目录名不合法".to_string());
+        }
+        trimmed
     };
 
     let extract_target = target_dir.join(&final_id);
@@ -365,8 +386,7 @@ pub async fn get_extensions(
         // 1. 用户扩展
         // default-user/extensions/ 和 default-user/extensions/third-party/ 都是官方原定用户级第三方扩展的位置
         // 两个目录都用 is_system=false 扫描，但安装时会根据 manifest 判断是否为官方扩展
-        let user_extensions_dir = data_dir
-            .join("st_data")
+        let user_extensions_dir = crate::utils::get_st_data_dir(&app_clone)
             .join("default-user")
             .join("extensions");
         scan_dir(&user_extensions_dir, false, "user", &mut extensions);
@@ -723,8 +743,7 @@ pub async fn install_extension_zip_from_bytes(
                 let dir = st_dir.join("public").join("scripts").join("extensions");
                 (dir, false)
             } else if scope_clone == "user" {
-                let dir = data_dir
-                    .join("st_data")
+                let dir = crate::utils::get_st_data_dir(&app_clone)
                     .join("default-user")
                     .join("extensions")
                     .join("third-party");
@@ -911,8 +930,7 @@ pub async fn install_extension_git(
 
     // 确定安装父目录 (根据用户要求，统一放在 third-party 下)
     let target_parent = if scope == "user" {
-        data_dir
-            .join("st_data")
+        crate::utils::get_st_data_dir(&app_handle)
             .join("default-user")
             .join("extensions")
             .join("third-party")
@@ -1167,8 +1185,7 @@ async fn repair_extension_git_inner(
     let target_dir = if let Some(ref dp) = dir_path {
         PathBuf::from(dp)
     } else if scope == "user" {
-        data_dir
-            .join("st_data")
+        crate::utils::get_st_data_dir(&app_handle)
             .join("default-user")
             .join("extensions")
             .join("third-party")
@@ -1252,7 +1269,16 @@ async fn repair_extension_git_inner(
 
     // 4. 执行 Git 修复
     let git_exe = crate::git::get_git_exe(&app);
-    let has_git = git_exe.exists() || git_exe.to_string_lossy() == "git";
+    let has_git = git_exe.exists() || (git_exe.to_string_lossy() == "git" && {
+        let mut probe = std::process::Command::new("git");
+        probe.arg("--version").stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+        #[cfg(target_os = "windows")]
+        {
+            use std::os::windows::process::CommandExt;
+            probe.creation_flags(0x08000000);
+        }
+        probe.status().map(|st| st.success()).unwrap_or(false)
+    });
 
     // 发送初始化日志
     let _ = app.emit(
@@ -1350,15 +1376,37 @@ async fn repair_extension_git_inner(
                 *git_child_pid.lock().await = None;
                 match wait_result {
                     Ok(status) if status.success() => {
-                        // ✅ 在线修复成功
+                        // fetch 成功后还需要把工作区/HEAD 对齐到 FETCH_HEAD，
+                        // 否则 git revparse HEAD 会失败，SillyTavern 扩展更新检查报 500
+                        let mut cmd_reset = TokioCommand::new(&git_exe);
+                        cmd_reset.current_dir(&target_dir).arg("reset").arg("--hard").arg("FETCH_HEAD");
+                        #[cfg(target_os = "windows")]
+                        {
+                            cmd_reset.creation_flags(0x08000000);
+                        }
+                        let reset_ok = cmd_reset
+                            .status()
+                            .await
+                            .map(|st| st.success())
+                            .unwrap_or(false);
+                        if reset_ok {
+                            // ✅ 在线修复成功
+                            let _ = app.emit(
+                                "git-install-log",
+                                format!(
+                                    "[{}] √ 修复成功！现在该扩展已具备完整 Git 环境。",
+                                    chrono::Local::now().format("%H:%M:%S")
+                                ),
+                            );
+                            return Ok(true);
+                        }
                         let _ = app.emit(
                             "git-install-log",
                             format!(
-                                "[{}] √ 修复成功！现在该扩展已具备完整 Git 环境。",
+                                "[{}] ! git reset 到 FETCH_HEAD 失败，尝试离线保底修复...",
                                 chrono::Local::now().format("%H:%M:%S")
                             ),
                         );
-                        return Ok(true);
                     }
                     Ok(_) => {
                         let _ = app.emit(

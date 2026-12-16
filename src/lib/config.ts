@@ -1,7 +1,5 @@
 import pkg from '../../package.json'
 import {
-  PhOpenAiLogo,
-  PhGoogleLogo,
   PhStorefront,
   PhBookOpen,
   PhDeviceMobile,

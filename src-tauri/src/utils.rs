@@ -65,7 +65,11 @@ impl GithubProxy {
 
         self.mirrors
             .iter()
-            .map(|m| format!("{}{}", m, url))
+            .map(|m| {
+                let prefix = m.trim_end_matches('/');
+                let path = url.trim_start_matches('/');
+                format!("{}/{}", prefix, path)
+            })
             .collect()
     }
 
@@ -124,19 +128,23 @@ pub fn init_logger(data_dir: &Path) {
         }
     }
 
-    // 创建单文件覆盖日志 launcher.log
+    // 创建单文件覆盖日志 launcher.log；打开失败时降级为仅输出到标准错误，不让应用启动崩溃
     let log_file_path = logs_dir.join("launcher.log");
     let file = OpenOptions::new()
         .create(true)
         .write(true)
         .truncate(true)
-        .open(&log_file_path)
-        .unwrap_or_else(|e| panic!("Failed to open log file {:?}: {}", log_file_path, e));
+        .open(&log_file_path);
 
-    let (non_blocking, _guard) = tracing_appender::non_blocking(file);
-
-    // 将 _guard 泄漏到全局，防止 drop 导致最后日志丢失
-    Box::leak(Box::new(_guard));
+    let (non_blocking, guard) = match file {
+        Ok(f) => tracing_appender::non_blocking(f),
+        Err(e) => {
+            eprintln!("Failed to open log file {:?}: {} — 日志将仅输出到标准错误", log_file_path, e);
+            tracing_appender::non_blocking(std::io::stderr())
+        }
+    };
+    // 将 guard 泄漏到全局，防止 drop 导致最后日志丢失
+    Box::leak(Box::new(guard));
 
     let file_layer = tracing_subscriber::fmt::layer()
         .with_writer(non_blocking)

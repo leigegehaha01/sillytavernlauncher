@@ -29,7 +29,7 @@ use crate::utils::get_config_path;
 
 /// 获取内置酒馆的路径
 /// - 生产模式：app.path().resource_dir()/sillytavern
-/// - 开发模式：项目根目录/src-tauri/resources/sillytavern-1.18.0
+/// - 开发模式：项目根目录/src-tauri/resources/sillytavern-1.19.1
 #[tauri::command]
 pub fn get_bundled_tavern_path(app: AppHandle) -> Result<String, String> {
     #[cfg(dev)]
@@ -59,13 +59,15 @@ pub fn get_bundled_tavern_path(app: AppHandle) -> Result<String, String> {
         .resource_dir()
         .map_err(|e| format!("无法获取资源目录: {}", e))?;
     
-    // 优先查找 sillytavern-<version> 目录（如 sillytavern-1.18.0）
+    // 优先查找 sillytavern-<version> 目录（如 sillytavern-1.19.1）
     if let Ok(entries) = std::fs::read_dir(&resource_dir) {
         for entry in entries.flatten() {
             let name = entry.file_name();
             let name_str = name.to_string_lossy();
             if name_str.starts_with("sillytavern-") {
-                return Ok(entry.path().to_string_lossy().to_string());
+                let ep = entry.path();
+                let p = dunce::simplified(&ep);
+                return Ok(p.to_string_lossy().to_string());
             }
         }
     }
@@ -73,7 +75,7 @@ pub fn get_bundled_tavern_path(app: AppHandle) -> Result<String, String> {
     // 回退：查找 sillytavern 目录
     let bundled = resource_dir.join("sillytavern");
     if bundled.exists() {
-        return Ok(bundled.to_string_lossy().to_string());
+        return Ok(dunce::simplified(&bundled).to_string_lossy().to_string());
     }
     
     Err("未找到内置酒馆".to_string())
@@ -917,20 +919,24 @@ pub async fn delete_sillytavern_version(app: AppHandle, version: String) -> Resu
         .to_path_buf();
     let version_dir = data_dir.join("sillytavern").join(&version);
 
+    // 先校验版本号：必须是单个普通路径组件（拒绝 . / .. / 分隔符 / 盘符）
+    let invalid_version = version.trim().is_empty()
+        || version == "."
+        || version == ".."
+        || version.contains("..")
+        || version.contains('/')
+        || version.contains('\\')
+        || version.contains(':');
+    if invalid_version {
+        return match lang {
+            Lang::ZhCn => Err("无效的版本号".to_string()),
+            Lang::EnUs => Err("Invalid version number".to_string()),
+        };
+    }
     if !version_dir.exists() {
         return match lang {
             Lang::ZhCn => Err(format!("版本 {} 不存在", version)),
             Lang::EnUs => Err(format!("Version {} not found", version)),
-        };
-    }
-    if version.trim().is_empty()
-        || version.contains("..")
-        || version.contains('/')
-        || version.contains('\\')
-    {
-        return match lang {
-            Lang::ZhCn => Err("无效的版本号".to_string()),
-            Lang::EnUs => Err("Invalid version number".to_string()),
         };
     }
 
@@ -1012,32 +1018,25 @@ pub async fn delete_sillytavern_version(app: AppHandle, version: String) -> Resu
             }
 
             fn fast_remove(dir: &Path) -> io::Result<()> {
-                if dir.is_dir() {
-                    if let Ok(entries) = fs::read_dir(dir) {
-                        for e in entries.flatten() {
-                            let p = e.path();
-                            if let Ok(_ft) = e.file_type() {
-                                if p.is_dir() {
-                                    let _ = fast_remove(&p);
-                                } else if fs::remove_file(&p).is_err() {
-                                    #[cfg(target_os = "windows")]
-                                    {
-                                        if let Ok(mut perms) =
-                                            fs::metadata(&p).map(|m| m.permissions())
-                                        {
-                                            if perms.readonly() {
-                                                perms.set_readonly(false);
-                                                let _ = fs::set_permissions(&p, perms);
-                                                let _ = fs::remove_file(&p);
-                                            }
-                                        }
-                                    }
-                                }
+                // 不跟随符号链接：符号链接只删除链接本身，避免误删链接指向的外部文件
+                if let Ok(entries) = fs::read_dir(dir) {
+                    for e in entries.flatten() {
+                        let p = e.path();
+                        match e.file_type() {
+                            Ok(ft) if ft.is_symlink() => {
+                                let _ = fs::remove_file(&p).or_else(|_| fs::remove_dir(&p));
                             }
+                            Ok(ft) if ft.is_dir() => {
+                                let _ = fast_remove(&p);
+                            }
+                            Ok(_) => {
+                                let _ = fs::remove_file(&p);
+                            }
+                            Err(_) => {}
                         }
                     }
-                    let _ = fs::remove_dir(dir);
                 }
+                let _ = fs::remove_dir(dir);
                 Ok(())
             }
             let _ = fast_remove(&vdir);
@@ -1258,9 +1257,6 @@ pub async fn get_tavern_version(app: AppHandle) -> Result<crate::types::LocalTav
     tokio::task::spawn_blocking(move || {
         let config = read_app_config_from_disk(&app2);
         let ver_item = config.sillytavern.version;
-        if ver_item.version.is_empty() {
-            return Err("未设置".to_string());
-        }
         let ver_dir = if ver_item.path.is_empty() {
             let data_dir = get_config_path(&app2)
                 .parent()
@@ -1270,7 +1266,33 @@ pub async fn get_tavern_version(app: AppHandle) -> Result<crate::types::LocalTav
         } else {
             PathBuf::from(&ver_item.path)
         };
-        if !ver_dir.exists() {
+        // 首次启动竞态兜底：配置还没写入时，直接识别内置酒馆版本
+        if ver_item.version.is_empty() || !ver_dir.exists() {
+            if let Ok(bundled_path) = get_bundled_tavern_path(app2.clone()) {
+                let bundled_dir = PathBuf::from(&bundled_path);
+                let pkg = bundled_dir.join("package.json");
+                let bundled_version = fs::read_to_string(&pkg)
+                    .ok()
+                    .and_then(|c| serde_json::from_str::<serde_json::Value>(&c).ok())
+                    .and_then(|v| v.get("version").and_then(|x| x.as_str()).map(String::from))
+                    .or_else(|| {
+                        bundled_dir
+                            .file_name()
+                            .and_then(|n| n.to_str())
+                            .and_then(|n| n.strip_prefix("sillytavern-"))
+                            .map(String::from)
+                    });
+                if let Some(version) = bundled_version {
+                    return Ok(crate::types::LocalTavernItem {
+                        version,
+                        path: bundled_path,
+                        has_node_modules: bundled_dir.join("node_modules").join("express").exists(),
+                    });
+                }
+            }
+            if ver_item.version.is_empty() {
+                return Err("未设置".to_string());
+            }
             return Err("未安装".to_string());
         }
         let pkg = ver_dir.join("package.json");
@@ -2912,6 +2934,7 @@ fn infer_category(rel: &str) -> String {
         "sysprompt" => "系统提示词".to_string(),
         "openai_histories" => "OpenAI对话历史".to_string(),
         "vectors" => "向量数据".to_string(),
+        "extensions" => "扩展".to_string(),
         _ => subdir.to_string(),
     }
 }
@@ -3140,6 +3163,17 @@ pub async fn execute_resource_migration(
         // 先发进度
         emit_progress(done, rel, false, None);
 
+        // 源和目标为同一文件（例如迁移来源就是当前数据目录）时直接跳过，
+        // 否则 std::fs::copy 可能把文件截断为 0 字节
+        let same_file = match (std::fs::canonicalize(full_src), std::fs::canonicalize(full_dest)) {
+            (Ok(a), Ok(b)) => a == b,
+            _ => full_src == full_dest,
+        };
+        if same_file {
+            done += 1;
+            continue;
+        }
+
         // 目标已存在时的处理
         if full_dest.exists() {
             // settings.json 特殊处理：深度合并
@@ -3278,6 +3312,120 @@ pub fn generate_default_settings_for_version(app: &AppHandle, version: &str) -> 
     Ok(())
 }
 
+/// 读取 SillyTavern 实际生效的端口（来自 config.yaml，默认 8000）
+fn read_st_effective_port(st_data: &Path) -> u16 {
+    let cfg_path = st_data.join("config.yaml");
+    if let Ok(content) = fs::read_to_string(&cfg_path) {
+        if let Ok(yaml) = serde_yaml::from_str::<serde_yaml::Value>(&content) {
+            if let Some(p) = yaml.get("port").and_then(|v| v.as_u64()) {
+                if p > 0 && p <= 65535 {
+                    return p as u16;
+                }
+            }
+        }
+    }
+    8000
+}
+
+/// 返回 true 表示端口已被占用（IPv6 不可用/不支持不算占用）
+async fn tcp_port_in_use(addr: &str) -> bool {
+    match tokio::net::TcpListener::bind(addr).await {
+        Ok(listener) => {
+            drop(listener);
+            false
+        }
+        Err(e) => !matches!(
+            e.kind(),
+            std::io::ErrorKind::AddrNotAvailable | std::io::ErrorKind::Unsupported
+        ),
+    }
+}
+
+/// 判断某 pid 是否是以 server.js 运行的 SillyTavern 进程（避免误杀占用端口号的其它应用）
+fn pid_is_sillytavern_process(pid: u32) -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        let mut cmd = std::process::Command::new("powershell");
+        cmd.args([
+            "-Command",
+            &format!("(Get-CimInstance Win32_Process -Filter \"ProcessId={}\").CommandLine", pid),
+        ]);
+        cmd.creation_flags(0x08000000);
+        if let Ok(out) = cmd.output() {
+            return String::from_utf8_lossy(&out.stdout).to_lowercase().contains("server.js");
+        }
+        false
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        if let Ok(out) = std::process::Command::new("ps")
+            .args(["-p", &pid.to_string(), "-o", "command="])
+            .output()
+        {
+            return String::from_utf8_lossy(&out.stdout).to_lowercase().contains("server.js");
+        }
+        false
+    }
+}
+
+/// 查占用端口的进程，只结束其中的 SillyTavern 残留进程
+fn kill_leftover_sillytavern_on_port(port: u16) {
+    let mut pids: Vec<u32> = Vec::new();
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        let mut cmd = std::process::Command::new("powershell");
+        cmd.args([
+            "-Command",
+            &format!("Get-NetTCPConnection -LocalPort {} -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess", port),
+        ]);
+        cmd.creation_flags(0x08000000);
+        if let Ok(out) = cmd.output() {
+            for line in String::from_utf8_lossy(&out.stdout).lines() {
+                if let Ok(pid) = line.trim().parse::<u32>() {
+                    pids.push(pid);
+                }
+            }
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        if let Ok(out) = std::process::Command::new("lsof")
+            .args(["-ti", &format!("tcp:{}", port), "-sTCP:LISTEN"])
+            .output()
+        {
+            for line in String::from_utf8_lossy(&out.stdout).lines() {
+                if let Ok(pid) = line.trim().parse::<u32>() {
+                    pids.push(pid);
+                }
+            }
+        }
+    }
+    for pid in pids {
+        if !pid_is_sillytavern_process(pid) {
+            tracing::warn!("端口 {} 被非 SillyTavern 进程占用 (pid={})，不自动终止", port, pid);
+            continue;
+        }
+        tracing::info!("清理残留 SillyTavern 进程 pid={}", pid);
+        #[cfg(target_os = "windows")]
+        {
+            use std::os::windows::process::CommandExt;
+            let mut cmd = std::process::Command::new("taskkill");
+            cmd.args(["/F", "/PID", &pid.to_string(), "/T"])
+                .creation_flags(0x08000000);
+            let _ = cmd.output();
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let _ = std::process::Command::new("kill")
+                .arg("-9")
+                .arg(pid.to_string())
+                .output();
+        }
+    }
+}
+
 #[tauri::command]
 pub async fn start_sillytavern(
     app: AppHandle,
@@ -3290,87 +3438,6 @@ pub async fn start_sillytavern(
             Lang::ZhCn => Err("进程已经在运行中了".to_string()),
             Lang::EnUs => Err("Process is already running".to_string()),
         };
-    }
-
-    // 检查端口是否被占用 (默认端口 11451)
-    let port = 11451u16;
-    let ipv4_addr = format!("127.0.0.1:{}", port);
-    let ipv6_addr = format!("[::]:{}", port);
-
-    let port_in_use = match tokio::net::TcpListener::bind(&ipv6_addr).await {
-        Ok(listener) => {
-            drop(listener);
-            false
-        }
-        Err(_) => true,
-    } || match tokio::net::TcpListener::bind(&ipv4_addr).await {
-        Ok(listener) => {
-            drop(listener);
-            false
-        }
-        Err(_) => true,
-    };
-
-    if port_in_use {
-        // 端口被占用,尝试停止可能残留的进程
-        tracing::warn!(
-            "Port {} is in use, trying to cleanup existing process",
-            port
-        );
-        #[cfg(target_os = "windows")]
-        {
-            use std::os::windows::process::CommandExt;
-            let mut cmd = std::process::Command::new("powershell");
-            cmd.args(["-Command", &format!("Get-NetTCPConnection -LocalPort {} -ErrorAction SilentlyContinue | ForEach-Object {{ Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }}", port)])
-               .creation_flags(0x08000000);
-            let _ = cmd.output();
-        }
-        #[cfg(target_os = "linux")]
-        {
-            let _ = std::process::Command::new("sh")
-                .args([
-                    "-c",
-                    &format!("lsof -ti:{} | xargs kill -9 2>/dev/null || true", port),
-                ])
-                .output();
-        }
-        #[cfg(target_os = "macos")]
-        {
-            let _ = std::process::Command::new("sh")
-                .args([
-                    "-c",
-                    &format!("lsof -ti:{} | xargs kill -9 2>/dev/null || true", port),
-                ])
-                .output();
-        }
-
-        // 等待一下让进程终止
-        tokio::time::sleep(tokio::time::Duration::from_millis(500)).await;
-
-        // 再次检查端口
-        let still_in_use = match tokio::net::TcpListener::bind(&ipv6_addr).await {
-            Ok(listener) => {
-                drop(listener);
-                false
-            }
-            Err(_) => true,
-        } || match tokio::net::TcpListener::bind(&ipv4_addr).await {
-            Ok(listener) => {
-                drop(listener);
-                false
-            }
-            Err(_) => true,
-        };
-
-        if still_in_use {
-            return match lang {
-                Lang::ZhCn => Err(format!("端口 {} 仍被占用,请手动检查并关闭占用进程", port)),
-                Lang::EnUs => Err(format!(
-                    "Port {} is still in use. Please check and close the process manually.",
-                    port
-                )),
-            };
-        }
     }
 
     let config = read_app_config_from_disk(&app);
@@ -3400,6 +3467,30 @@ pub async fn start_sillytavern(
 
     if !st_data.exists() {
         std::fs::create_dir_all(&st_data).map_err(|e| format!("无法创建数据目录：{}", e))?;
+    }
+
+    // ─── 端口检查：使用实际生效的 config.yaml 端口，且只清理运行 server.js 的残留酒馆进程 ───
+    let port = read_st_effective_port(&st_data);
+    let ipv4_addr = format!("127.0.0.1:{}", port);
+    let ipv6_addr = format!("[::]:{}", port);
+
+    let port_in_use = tcp_port_in_use(&ipv6_addr).await || tcp_port_in_use(&ipv4_addr).await;
+
+    if port_in_use {
+        tracing::warn!("Port {} is in use, checking for leftover SillyTavern process", port);
+        kill_leftover_sillytavern_on_port(port);
+        tokio::time::sleep(tokio::time::Duration::from_millis(500)).await;
+
+        let still_in_use = tcp_port_in_use(&ipv6_addr).await || tcp_port_in_use(&ipv4_addr).await;
+        if still_in_use {
+            return match lang {
+                Lang::ZhCn => Err(format!("端口 {} 被其它程序占用（非 SillyTavern 进程），请关闭占用端口的程序或在酒馆选项中修改端口", port)),
+                Lang::EnUs => Err(format!(
+                    "Port {} is in use by another application. Please close it or change the port in Tavern Options.",
+                    port
+                )),
+            };
+        }
     }
 
     if !st_dir.exists() {
@@ -3434,8 +3525,9 @@ pub async fn start_sillytavern(
     let node_modules = st_dir.join("node_modules");
     let pkg_json_path = st_dir.join("package.json");
 
-    // 从 package.json 解析出所有 dependencies 的包名
-    let required_packages: Vec<String> = if pkg_json_path.exists() {
+    // 从 package.json 解析出所有 dependencies 的「包名 + 版本范围」
+    // 缺失时按 package.json 指定的版本范围安装（而不是 npm latest），避免装出不兼容主版本
+    let required_deps: Vec<(String, String)> = if pkg_json_path.exists() {
         match std::fs::read_to_string(&pkg_json_path)
             .ok()
             .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
@@ -3443,7 +3535,9 @@ pub async fn start_sillytavern(
             Some(json) => {
                 let mut pkgs = Vec::new();
                 if let Some(deps) = json.get("dependencies").and_then(|v| v.as_object()) {
-                    pkgs.extend(deps.keys().cloned());
+                    for (name, ver) in deps {
+                        pkgs.push((name.clone(), ver.as_str().unwrap_or("").to_string()));
+                    }
                 }
                 pkgs
             }
@@ -3451,14 +3545,19 @@ pub async fn start_sillytavern(
         }
     } else {
         // 没有 package.json 时回退到检查核心包
-        vec!["express".to_string(), "socket.io".to_string()]
+        vec![
+            ("express".to_string(), String::new()),
+            ("socket.io".to_string(), String::new()),
+        ]
     };
 
     // 找出 node_modules 中缺失的包
-    let missing_packages: Vec<String> = required_packages
+    let missing_packages: Vec<String> = required_deps
         .iter()
-        .filter(|pkg| !node_modules.join(pkg.as_str()).exists())
-        .cloned()
+        .filter(|(pkg, _)| !node_modules.join(pkg.as_str()).exists())
+        .map(|(pkg, ver)| {
+            if ver.is_empty() { pkg.clone() } else { format!("{}@{}", pkg, ver) }
+        })
         .collect();
 
     if !missing_packages.is_empty() {
@@ -3751,12 +3850,11 @@ console.log('[GitHub Proxy] URL interceptor loaded, proxy:', PROXY_URL);
     }
 
     std_cmd.arg(&server_js);
-    if config.data_mode == "global" {
-        std_cmd.arg("--dataRoot").arg(&st_data_str);
-        // 强制指定 configPath
-        std_cmd.arg("--configPath").arg(&global_cfg_str);
-        tracing::info!("SillyTavern will use config path: {}", global_cfg_str);
-    }
+    // 无论 global 还是 local 数据模式，都显式传入绝对的 dataRoot / configPath，
+    // 否则 local 模式下 SillyTavern 会读取 <酒馆目录>/config.yaml 而不是我们写入的 <酒馆目录>/data/config.yaml
+    std_cmd.arg("--dataRoot").arg(&st_data_str);
+    std_cmd.arg("--configPath").arg(&global_cfg_str);
+    tracing::info!("SillyTavern will use config path: {}", global_cfg_str);
 
     // 桌面程序模式：禁止酒馆自动打开浏览器，由 Launcher 创建子窗口来展示
     if launch_mode == "desktop" {
@@ -3807,8 +3905,16 @@ console.log('[GitHub Proxy] URL interceptor loaded, proxy:', PROXY_URL);
 
     std_cmd
         .current_dir(&st_dir)
-        .env("SILLYTAVERN_DATA_DIR", &st_data_str)
+        .env("SILLYTAVERN_DATAROOT", &st_data_str)
         .env("PATH", new_path_env);
+
+    // ─── 像素酒馆集成：启动前自动应用 API / TTS / 图片生成 / 主题，并注入环境变量 ───
+    crate::pixel_tavern::apply_on_st_start(&app).await;
+    if let Some((pt_base, pt_key)) = crate::pixel_tavern::get_tavern_env(&app) {
+        std_cmd.env("PIXEL_TAVERN_API_BASE", &pt_base);
+        std_cmd.env("PIXEL_TAVERN_API_KEY", &pt_key);
+        tracing::info!("像素酒馆环境变量已注入: base={} key_len={}", pt_base, pt_key.len());
+    }
 
     // 局域网/公网服务模式：通过环境变量设置白名单
     match launch_mode {
@@ -3818,7 +3924,8 @@ console.log('[GitHub Proxy] URL interceptor loaded, proxy:', PROXY_URL);
                 "SILLYTAVERN_WHITELIST",
                 r#"["127.0.0.1", "::1", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]"#,
             );
-            tracing::info!("局域网服务模式：已设置局域网白名单");
+            std_cmd.env("SILLYTAVERN_LISTEN", "true");
+            tracing::info!("局域网服务模式：已设置局域网白名单并强制监听所有接口");
         }
         "public" => {
             // 允许所有 IP 访问（公网）
@@ -3826,7 +3933,8 @@ console.log('[GitHub Proxy] URL interceptor loaded, proxy:', PROXY_URL);
                 "SILLYTAVERN_WHITELIST",
                 r#"["127.0.0.1", "0.0.0.0/0", "::/0"]"#,
             );
-            tracing::info!("公网服务模式：已开放全网访问白名单");
+            std_cmd.env("SILLYTAVERN_LISTEN", "true");
+            tracing::info!("公网服务模式：已开放全网访问白名单并强制监听所有接口");
         }
         _ => {}
     }
@@ -3943,7 +4051,13 @@ console.log('[GitHub Proxy] URL interceptor loaded, proxy:', PROXY_URL);
         // 用于防止重复触发
         let mut desktop_window_opened = false;
         let mut network_port_sent = false;
-        while let Ok(Some(line)) = reader.next_line().await {
+        loop {
+            let line = match reader.next_line().await {
+                Ok(Some(l)) => l,
+                Ok(None) => break,
+                // 遇到非 UTF-8 字节时跳过该行继续读取，避免后续日志/地址检测中断
+                Err(_) => continue,
+            };
             tracing::info!("ST_STDOUT: {}", line);
             let _ = app1.emit("process-log", format!("INFO: {}", line));
 
@@ -4000,9 +4114,26 @@ console.log('[GitHub Proxy] URL interceptor loaded, proxy:', PROXY_URL);
 
         let mut missing_pkgs: std::collections::HashSet<String> = std::collections::HashSet::new();
         let mut reader = BufReader::new(stderr).lines();
-        while let Ok(Some(line)) = reader.next_line().await {
-            tracing::error!("ST_STDERR: {}", line);
-            let _ = app2.emit("process-log", format!("ERROR: {}", line));
+        loop {
+            let line = match reader.next_line().await {
+                Ok(Some(l)) => l,
+                Ok(None) => break,
+                Err(_) => continue,
+            };
+            // SillyTavern 的普通日志也写到 stderr，按内容区分真正的错误行
+            let lower = line.to_lowercase();
+            let is_error_line = lower.contains("error")
+                || lower.contains("exception")
+                || lower.contains("uncaught")
+                || lower.contains("failed")
+                || lower.contains("fatal");
+            if is_error_line {
+                tracing::error!("ST_STDERR: {}", line);
+                let _ = app2.emit("process-log", format!("ERROR: {}", line));
+            } else {
+                tracing::info!("ST_STDERR: {}", line);
+                let _ = app2.emit("process-log", format!("INFO: {}", line));
+            }
 
             // 检测 MODULE_NOT_FOUND 错误
             if line.contains("ERR_MODULE_NOT_FOUND")
@@ -4085,14 +4216,27 @@ console.log('[GitHub Proxy] URL interceptor loaded, proxy:', PROXY_URL);
     let app3 = app.clone();
     let kill_tx_arc = state.inner().kill_tx.clone();
     let child_pid_arc = state.inner().child_pid.clone();
+    let my_pid = child.id();
     tokio::spawn(async move {
         tokio::select! {
             _ = child.wait() => { let _ = app3.emit("process-log", "INFO: 进程已退出".to_string()); }
             _ = kill_rx.recv() => { let _ = child.kill().await; let _ = app3.emit("process-log", "INFO: 进程已被终止".to_string()); }
         }
-        *kill_tx_arc.lock().await = None;
-        *child_pid_arc.lock().await = None;
-        let _ = app3.emit("process-exit", ());
+        // 只有当前记录的仍是本代进程时才清理状态，避免旧监控任务清掉快速重启后的新进程状态
+        let mut pid_guard = child_pid_arc.lock().await;
+        let still_mine = match (my_pid, *pid_guard) {
+            (Some(mine), Some(cur)) => mine == cur,
+            (None, _) => true,
+            (Some(_), None) => false,
+        };
+        if still_mine {
+            *pid_guard = None;
+            drop(pid_guard);
+            let mut kill_guard = kill_tx_arc.lock().await;
+            *kill_guard = None;
+            drop(kill_guard);
+            let _ = app3.emit("process-exit", ());
+        }
     });
 
     Ok(())
@@ -4169,42 +4313,65 @@ pub async fn check_sillytavern_status(
     Ok(state.kill_tx.lock().await.is_some())
 }
 
-/// 从酒馆启动日志中提取 HTTP 访问地址
-/// 酒馆启动成功时通常会输出含 http://localhost:PORT 的行
-fn extract_tavern_url(line: &str) -> Option<String> {
-    // 匹配行中出现的 http://localhost:PORT 或 http://127.0.0.1:PORT 形式的 URL
-    // 例如：
-    //   "SillyTavern is listening on: http://localhost:11451"
-    //   "Open http://localhost:11451 in your browser"
-    //   "Listening on port 11451"（仅端口号形式，需要补全）
-    let lower = line.to_ascii_lowercase();
+/// 去掉终端 ANSI 颜色转义序列（如 \x1b[39m）
+fn strip_ansi_codes(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut chars = input.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\u{1b}' {
+            if chars.peek() == Some(&'[') {
+                chars.next();
+                while let Some(&n) = chars.peek() {
+                    chars.next();
+                    if n.is_ascii_alphabetic() {
+                        break;
+                    }
+                }
+            }
+            continue;
+        }
+        out.push(c);
+    }
+    out
+}
 
-    // 尝试直接找 http:// 开头的 URL
-    if let Some(start) = line.find("http://") {
-        let rest = &line[start..];
-        // 取到第一个空格或引号为止
-        let end = rest
-            .find(|c: char| c.is_whitespace() || c == '"' || c == '\'')
-            .unwrap_or(rest.len());
-        let url = &rest[..end];
-        if url.starts_with("http://localhost")
-            || url.starts_with("http://127.0.0.1")
-            || url.starts_with("http://0.0.0.0")
-        {
-            // 把 0.0.0.0 替换成 localhost
-            let normalized = url.replace("http://0.0.0.0", "http://localhost");
-            return Some(normalized);
+/// 从酒馆启动日志中提取访问地址（支持 http/https、localhost/127.0.0.1/0.0.0.0/[::1]、ANSI 颜色码）
+fn extract_tavern_url(line: &str) -> Option<String> {
+    let clean = strip_ansi_codes(line);
+    let lower = clean.to_ascii_lowercase();
+
+    // 尝试直接找 http:// 或 https:// 开头的 URL
+    for scheme in ["http://", "https://"] {
+        if let Some(start) = lower.find(scheme) {
+            let rest = &clean[start..];
+            let end = rest
+                .find(|c: char| c.is_whitespace() || c == '"' || c == '\'' || c == ')' || c == '>')
+                .unwrap_or(rest.len());
+            let url = rest[..end].trim_end_matches(|c: char| c == '/' || c == ',' || c == '.');
+            let after_scheme = &url[scheme.len()..];
+            let host = after_scheme.split('/').next().unwrap_or("");
+            let allowed = host.starts_with("localhost")
+                || host.starts_with("127.0.0.1")
+                || host.starts_with("0.0.0.0")
+                || host.starts_with("[::1]")
+                || host == "[::]";
+            if allowed {
+                let normalized = url
+                    .replace("://0.0.0.0", "://localhost")
+                    .replace("://[::]", "://localhost");
+                return Some(normalized);
+            }
         }
     }
 
     // 尝试找 "listening on port XXXX" 格式（只有端口号）
     if lower.contains("listening on port") || lower.contains("server is running") {
-        // 找数字端口
-        let port_re: Option<u16> = lower
-            .split_whitespace()
-            .filter_map(|tok| tok.trim_matches(':').parse::<u16>().ok())
+        let port = lower
+            .split(|c: char| !c.is_ascii_digit())
+            .filter(|s| !s.is_empty())
+            .filter_map(|s| s.parse::<u16>().ok())
             .find(|&p| p > 1024 && p < 65535);
-        if let Some(port) = port_re {
+        if let Some(port) = port {
             return Some(format!("http://localhost:{}", port));
         }
     }
@@ -4335,10 +4502,10 @@ pub async fn get_local_ip_addresses() -> Result<serde_json::Value, String> {
         }
     }
 
-    // ─── get_if_addrs 枚举所有网卡 ───────────────────────────────────────────────
+    // ─── if-addrs 枚举所有网卡（支持 Windows arm64/x64）───────────────────────────
     let mut ifaddr_map: std::collections::HashMap<String, LanInterface> =
         std::collections::HashMap::new();
-    if let Ok(all_ifaces) = get_if_addrs::get_if_addrs() {
+    if let Ok(all_ifaces) = if_addrs::get_if_addrs() {
         for iface in all_ifaces {
             let name = iface.name.clone();
             let entry = ifaddr_map
@@ -4640,6 +4807,9 @@ fn is_global_unicast_v6(s: &str) -> bool {
 /// 尝试从单个 URL 获取纯文本 IP 字符串，超时 4s
 async fn fetch_ip_text(client: &reqwest::Client, url: &str) -> Option<String> {
     let resp = client.get(url).send().await.ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
     let text = resp.text().await.ok()?;
     let t = text.trim().to_string();
     if t.is_empty() {
@@ -4649,14 +4819,14 @@ async fn fetch_ip_text(client: &reqwest::Client, url: &str) -> Option<String> {
     }
 }
 
-/// 判断字符串是否像 IPv4
+/// 判断字符串是否为合法 IPv4 地址
 fn looks_like_ipv4(s: &str) -> bool {
-    s.contains('.') && !s.contains(':')
+    matches!(s.trim().parse::<std::net::IpAddr>(), Ok(std::net::IpAddr::V4(_)))
 }
 
-/// 判断字符串是否像 IPv6
+/// 判断字符串是否为合法 IPv6 地址
 fn looks_like_ipv6(s: &str) -> bool {
-    s.contains(':')
+    matches!(s.trim().parse::<std::net::IpAddr>(), Ok(std::net::IpAddr::V6(_)))
 }
 
 /// 格式化 IPv6 为带方括号形式（已有括号则原样返回）
@@ -4749,6 +4919,41 @@ fn find_chrome_executable() -> Option<std::path::PathBuf> {
         let p = std::path::PathBuf::from(&local).join("Google\\Chrome\\Application\\chrome.exe");
         if p.exists() {
             return Some(p);
+        }
+    }
+    // macOS
+    #[cfg(target_os = "macos")]
+    {
+        for path in [
+            "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+            "/Applications/Chromium.app/Contents/MacOS/Chromium",
+            "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+        ] {
+            let p = std::path::Path::new(path);
+            if p.exists() {
+                return Some(p.to_path_buf());
+            }
+        }
+        if let Ok(home) = std::env::var("HOME") {
+            let p = std::path::PathBuf::from(home)
+                .join("Applications/Google Chrome.app/Contents/MacOS/Google Chrome");
+            if p.exists() {
+                return Some(p);
+            }
+        }
+    }
+    // Linux：在 PATH 中查找常见 Chrome/Chromium 可执行文件
+    #[cfg(target_os = "linux")]
+    {
+        for name in ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser"] {
+            if let Ok(out) = std::process::Command::new("which").arg(name).output() {
+                if out.status.success() {
+                    let p = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                    if !p.is_empty() {
+                        return Some(std::path::PathBuf::from(p));
+                    }
+                }
+            }
         }
     }
     // 注册表查询（CREATE_NO_WINDOW = 0x08000000，避免弹出命令行窗口）

@@ -97,6 +97,28 @@ src-tauri/resources/
 !src-tauri/resources/node/.gitkeep
 !src-tauri/resources/sillytavern-1.18.0/
 !src-tauri/resources/sillytavern-1.18.0/.gitkeep
-src-tauri/src/deep_tavern/
-src/deep-tavern/
-public/videos/
+# Note: deep_tavern 后端和 deep-tavern 前端是核心功能，必须纳入版本控制
+# Note: 背景视频已纳入版本控制以确保 CI 打包时可用
+
+# =========================
+# Releases & Mobile build artifacts (not tracked; use GitHub Releases)
+# =========================
+/release/
+/mobile/android/.gradle/
+/mobile/android/build/
+/mobile/android/app/build/
+/mobile/android/app/.cxx/
+/mobile/android/local.properties
+/mobile/android/keystore/
+/mobile/android/keystore.properties
+/mobile/android/app/src/main/assets/sillytavern.zip
+/mobile/android/app/src/main/assets/www/
+/mobile/android/app/src/main/jniLibs/
+/mobile/android/app/src/main/cpp/include/
+/mobile/ios/NodeMobile.xcframework/
+/mobile/ios/TavernMobile/SillyTavern/
+/mobile/ios/TavernMobile/www/
+/mobile/ios/TavernMobile/Resources/st_config.yaml
+/mobile/ios/build/
+__pycache__/
+*.pyc

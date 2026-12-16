@@ -1,5 +1,6 @@
 export default {
   common: {
+    copySuccess: 'Copied to clipboard',
     confirm: 'Confirm',
     cancel: 'Cancel',
     save: 'Save',
@@ -70,8 +71,12 @@ export default {
     tools: 'Tools',
     smallTools: 'Small Tools',
     resources: 'Resources',
-    resourceManagement: 'Resource Management',
+    resourceManagement: 'My Characters',
     settings: 'Settings',
+    pixelTavern: 'Pixel Tavern',
+    market: 'Card Market',
+    plugins: 'Plugins',
+    wiki: 'ST Wiki',
   },
   deepseek: {
     title: 'Tavern Exclusive Model',
@@ -294,6 +299,7 @@ export default {
     // 日志和性能
     loggingPerformance: 'Performance Optimization',
     loggingPerformanceDesc: 'Cache management and loading strategies',
+    loggingTitle: 'Logging & Debugging',
     lazyLoadCharacters: 'Lazy Load Characters',
     lazyLoadCharactersDesc: 'Load character data on demand to improve initial screen performance',
     memoryCacheCapacity: 'Memory Cache Capacity Limit',
@@ -436,6 +442,7 @@ export default {
     done: 'Done',
   },
   extensions: {
+    manifestNotFound: 'manifest.json not found in the extension package — not a valid Tavern extension',
     title: 'Extension Management',
     subtitle: 'Manage installed third-party extensions for Tavern',
     installExtension: 'Install Extension',
@@ -526,7 +533,8 @@ export default {
     failedToOpen: 'Failed to open link',
   },
   resources: {
-    title: 'Resource Management',
+    loadFailed: 'Failed to load',
+    title: 'My Characters',
     addCharacterCard: 'Add Character Card',
     addWorldInfo: 'Add World Info',
     characterCards: 'Character Cards',
@@ -756,6 +764,8 @@ export default {
     creditsDesc: 'Open source technologies and third-party libraries used in this project. Thanks to all contributors!',
     creditsLink: 'Visit',
     creditsItems: {
+      githubProxy: 'GitHub acceleration mirror service',
+      ghfast: 'GitHub file acceleration',
       // Frameworks
       tauri: 'Build lightweight, secure desktop applications',
       vue: 'Progressive JavaScript framework',

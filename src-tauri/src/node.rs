@@ -25,14 +25,8 @@ async fn kill_processes_using_path(path: &PathBuf) -> Result<(), String> {
 
     let _ = cmd.status().await;
 
-    // 额外尝试：使用 taskkill 终止 node.exe 进程
-    let mut taskkill_cmd = tokio::process::Command::new("taskkill");
-    taskkill_cmd
-        .args(["/F", "/IM", "node.exe", "/T"])
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .creation_flags(0x08000000);
-    let _ = taskkill_cmd.status().await;
+    // 不再使用 taskkill /IM node.exe 全局兜底：那会误杀系统中其它 node 进程。
+    // 上面的 PowerShell 已只针对占用安装目录的 node 进程处理。
 
     Ok(())
 }
@@ -1344,15 +1338,32 @@ pub async fn install_nodejs(app: AppHandle) -> Result<(), String> {
 
                 let mut components = path.components();
                 components.next(); // Skip the root folder
-                let stripped_path: PathBuf = components.collect();
 
-                if stripped_path.as_os_str().is_empty() {
+                // 校验路径组件：拒绝 .. / 绝对路径 / 盘符前缀，防止归档路径穿越
+                let mut safe = true;
+                let mut stripped_path: PathBuf = PathBuf::new();
+                for comp in components {
+                    match comp {
+                        std::path::Component::Normal(part) => stripped_path.push(part),
+                        _ => {
+                            safe = false;
+                            break;
+                        }
+                    }
+                }
+                if !safe || stripped_path.as_os_str().is_empty() {
+                    tracing::warn!("跳过可疑的归档条目: {}", path.display());
                     continue;
                 }
 
                 let target_path = node_dir_clone.join(&stripped_path);
 
-                if entry.header().entry_type() == tar::EntryType::Directory {
+                let entry_type = entry.header().entry_type();
+                if entry_type.is_symlink() || entry_type.is_hard_link() {
+                    // 不跟随/不创建符号链接/硬链接条目
+                    continue;
+                }
+                if entry_type == tar::EntryType::Directory {
                     std::fs::create_dir_all(&target_path).map_err(|e| e.to_string())?;
                 } else {
                     if let Some(p) = target_path.parent() {

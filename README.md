@@ -1,366 +1,338 @@
 <div align="center">
 
-<img src="assets/logo.png" alt="Tavern Deepseek" width="180" />
+<img src="assets/logo.png" alt="Tavern Deepseek" width="112" />
 
-# 🍺 Tavern Deepseek Launcher
+# Tavern Deepseek · 酒馆启动器
 
-**SillyTavern 酒馆桌面启动器 — 零配置、一键启动**
+**专为 SillyTavern 打造的跨平台桌面 / 移动客户端，深度集成像素酒馆生态**
 
-[![Release](https://img.shields.io/github/v/release/leigegehaha/sillytavernlauncher?color=%23e6b422&style=for-the-badge)](https://github.com/leigegehaha/sillytavernlauncher/releases)
-[![Platform](https://img.shields.io/badge/macOS-Windows-lightgrey?style=for-the-badge&logo=apple)](https://github.com/leigegehaha/sillytavernlauncher/releases)
-[![Tauri](https://img.shields.io/badge/Tauri-v2-FFC131?style=for-the-badge&logo=tauri)](https://v2.tauri.app/)
-[![Vue](https://img.shields.io/badge/Vue-3-4FC08D?style=for-the-badge&logo=vuedotjs)](https://vuejs.org/)
-[![License](https://img.shields.io/badge/license-MIT-green?style=for-the-badge)](LICENSE)
+一键启动 **内置 SillyTavern 1.19.1**，自动配置酒馆专属大模型、TTS、生图与主题皮肤；内置角色卡集市、常用插件一键安装、多 API 供应商管理与版本管理。
 
-<p>
-  <sub>中世纪酒馆暗黑奇幻风 · 内置 DeepSeek Tavern 大模型 · 内置 DeepTavern 聊天 · 105 角色卡即插即用</sub>
-</p>
+[![Version](https://img.shields.io/badge/version-3.0.0-e5b65b?style=for-the-badge)](https://github.com/leigegehaha01/sillytavernlauncher/releases)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Android%20%7C%20iOS-1e7a46?style=for-the-badge)](#-下载安装)
+[![License](https://img.shields.io/badge/license-MIT-blue?style=for-the-badge)](LICENSE)
+[![Website](https://img.shields.io/badge/官网-launch.deepseektavern.com-c0392b?style=for-the-badge)](https://launch.deepseektavern.com/)
 
-</div>
-
----
-
-<div align="center">
-
-## 📸 界面预览
-
-<img src="assets/media/启动页.png" alt="启动页" width="85%" />
-
-<details>
-<summary><b>📷 更多截图 — 点击展开</b></summary>
-<br>
-<p><b>🃏 角色卡管理</b></p>
-<img src="assets/media/角色卡资源.png" alt="角色卡管理" width="85%" />
-<br><br>
-<p><b>📖 配置教程</b></p>
-<img src="assets/media/教程.png" alt="教程页面" width="85%" />
-</details>
-
----
-
-## 🎬 演示视频
-
-<video src="assets/media/demo视频.mp4" controls width="85%"></video>
+[官网](https://launch.deepseektavern.com/) · [功能详解](https://launch.deepseektavern.com/features.html) · [像素酒馆专题](https://launch.deepseektavern.com/pixel-tavern.html) · [更新历史](https://launch.deepseektavern.com/changelog.html) · [下载页](https://launch.deepseektavern.com/download.html)
 
 </div>
 
----
+![圣诞特别版开屏动画](assets/screenshots/splash.png)
 
-## 🍺 酒馆大模型 — DeepSeek Tavern
-
-> 启动器内置**酒馆专属大模型服务**，为 SillyTavern 角色扮演深度定制
-
-<table>
-<tr>
-  <td width="50%">
-    <h3>🧠 v2-pro</h3>
-    旗舰模型，极致角色扮演体验<br>
-    擅长复杂剧情推理与长对话
-  </td>
-  <td width="50%">
-    <h3>⚡ v2-turbo</h3>
-    快速响应，适合日常对话<br>
-    低延迟，高性价比
-  </td>
-</tr>
-<tr>
-  <td>
-    <h3>🎭 角色扮演优化</h3>
-    专为 SillyTavern 调优<br>
-    中文角色扮演自然流畅
-  </td>
-  <td>
-    <h3>💰 按量计费</h3>
-    按 token 计费，低门槛<br>
-    用多少付多少
-  </td>
-</tr>
-</table>
-
-### 🔑 三步开始
-
-| 步骤 | 操作 |
-|:---:|---|
-| **①** | 点击启动器左侧 **🍺 酒馆大模型** |
-| **②** | 点击 **"酒馆专属大模型网站"** → [deepseektavern.com](https://deepseektavern.com) 注册获取 Key |
-| **③** | 粘贴 Key 到 **API 连接** 页面 → 🍺 完成！ |
+> 🎄 **v3.0.0 · 圣诞特别版**：开屏动画「酒馆启动器 × 联合像素酒馆」、全站飘雪与圣诞装饰，同时带来像素酒馆全链路集成、全平台覆盖与移动端。
 
 ---
 
-## ✨ 功能一览
+## 目录
 
-<table>
-<tr>
-  <td align="center" width="25%">
-    <h3>🍺<br>酒馆大模型</h3>
-    DeepSeek Tavern 模型服务<br>API Key 一键管理
-  </td>
-  <td align="center" width="25%">
-    <h3>🗣️<br>DeepTavern</h3>
-    内置沉浸式聊天客户端<br>中世纪酒馆 UI · 流式对话
-  </td>
-  <td align="center" width="25%">
-    <h3>🔑<br>API 连接</h3>
-    多 Provider 密钥管理<br>OpenAI 兼容端点
-  </td>
-  <td align="center" width="25%">
-    <h3>▶️<br>一键启动</h3>
-    SillyTavern 零配置<br>内置 Node.js 自动部署
-  </td>
-</tr>
-<tr>
-  <td align="center">
-    <h3>🃏<br>角色卡管理</h3>
-    PNG 解析/导入/删除<br>105 张内置角色卡
-  </td>
-  <td align="center">
-    <h3>🔌<br>拓展管理</h3>
-    Git 安装/更新/启停<br>插件生态一键管理
-  </td>
-  <td align="center">
-    <h3>⚙️<br>酒馆选项</h3>
-    config.yaml 可视化编辑<br>配置迁移一键完成
-  </td>
-  <td align="center">
-    <h3>📦<br>版本管理</h3>
-    SillyTavern 多版本<br>安装/切换/卸载
-  </td>
-</tr>
-</table>
+- [下载安装](#-下载安装)
+- [核心特性一览](#-核心特性一览)
+- [界面预览](#-界面预览)
+- [功能详解](#-功能详解)
+  - [1. 一键启动与内置 SillyTavern](#1-一键启动与内置-sillytavern)
+  - [2. 像素酒馆深度集成](#2-像素酒馆深度集成)
+  - [3. 角色卡集市](#3-角色卡集市)
+  - [4. 多 API 供应商连接](#4-多-api-供应商连接)
+  - [5. SillyTavern 自动集成（API / TTS / 生图 / 主题）](#5-sillytavern-自动集成api--tts--生图--主题)
+  - [6. 常用插件一键安装](#6-常用插件一键安装)
+  - [7. SillyTavern 版本管理](#7-sillytavern-版本管理)
+  - [8. 我的角色卡 / 世界书 / 预设 / 扩展](#8-我的角色卡--世界书--预设--扩展)
+  - [9. 角色卡制作 Build 与 Wiki](#9-角色卡制作-build-与-wiki)
+  - [10. 移动端 Android / iOS](#10-移动端-android--ios)
+  - [11. 圣诞特别版与主题美化](#11-圣诞特别版与主题美化)
+  - [12. 桌面端工具与安全](#12-桌面端工具与安全)
+- [技术栈与项目结构](#-技术栈与项目结构)
+- [从源码构建](#-从源码构建)
+- [更新历史](#-更新历史)
+- [致谢与许可](#-致谢与许可)
 
 ---
 
-## 🏗️ 技术栈
+## 📥 下载安装
 
-<div align="center">
+> 所有版本均发布在 [GitHub Releases](https://github.com/leigegehaha01/sillytavernlauncher/releases/latest)。国内访问不便可使用 `https://ghfast.top/` 前缀加速下载链接。
 
-| 层 | 技术 | 说明 |
-|:---:|------|------|
-| 🖥️ **桌面** | [Tauri v2](https://v2.tauri.app/) | Rust 驱动，原生性能，体积 < 5MB |
-| 🎨 **前端** | Vue 3 + Vite + Tailwind CSS | 响应式 + 中世纪酒馆手工暗黑主题 |
-| ⚙️ **后端** | Rust · tokio · reqwest · serde | 异步 I/O，类型安全 |
-| 📦 **打包** | Tauri Bundler + GitHub Actions | macOS DMG · Windows NSIS · Linux AppImage/deb/rpm |
+| 平台 | 架构 | 文件 | 说明 |
+|---|---|---|---|
+| **Windows** | x64 | `Tavern-Deepseek-3.0.0-windows-x64-setup.exe` | Windows 10/11 常规电脑首选 |
+| **Windows** | ARM64 | `Tavern-Deepseek-3.0.0-windows-arm64-setup.exe` | 骁龙本等 ARM64 Windows |
+| **macOS** | Apple Silicon | `Tavern-Deepseek-3.0.0-macos-arm64.dmg` | M 系列芯片 |
+| **macOS** | Intel | `Tavern-Deepseek-3.0.0-macos-x64.dmg` | Intel Mac |
+| **Android** | arm64-v8a | `Tavern-Deepseek-3.0.0-android-arm64.apk` | 直接安装；另有 `.aab` 供 Google Play |
+| **iOS** | arm64 | `Tavern-Deepseek-3.0.0-ios-unsigned.ipa` | 未签名构建，需自签 / 开发者证书，详见 [mobile/README.md](mobile/README.md) |
 
-</div>
+- Windows 安装包内置 WebView2 引导，安装后自动包含内置 SillyTavern 1.19.1 与全部预设/资源。
+- macOS 首次打开如提示“已损坏”，可执行 `xattr -rd com.apple.quarantine "/Applications/Tavern Deepseek.app"` 或运行 `scripts/fix-macos.sh`。
+- 移动端说明：[mobile/README.md](mobile/README.md)。
 
 ---
 
-## 📦 下载安装
+## ✨ 核心特性一览
 
-> 🚀 以下按钮直达 `ghfast.top` 代理，国内高速下载。
+| 模块 | 能力 |
+|---|---|
+| 🍺 **一键启动** | 内置 SillyTavern 1.19.1 + Node.js 运行时 + 依赖，安装即可用；无需配环境、无需命令行 |
+| 🎆 **像素酒馆集成** | 同一账号登录像素酒馆 / 酒馆专属大模型；自动创建 `launch-tavern-chat` 密钥并配置 ST；内置网页端窗口；专属主题皮肤 |
+| 🃏 **角色卡集市** | 原创 + 公开角色卡（900+ 张）、预设/世界书/正则资源；查看全部介绍、下载 PNG+JSON、一键导入四件套、取消导入 |
+| 🔌 **多 API 供应商** | OpenAI Chat Completions / OpenAI Responses / Anthropic Messages / Google Gemini；添加、测试、获取模型、一键切换并应用 |
+| ⚙️ **自动集成** | 聊天 API、TTS（tavern-speech-2.8-turbo）、图片生成（gpt-image-2.6-flare 等）、像素酒馆主题；启动酒馆时自动重应用 |
+| 🧩 **常用插件** | 内置 10 个高人气 SillyTavern 扩展，一键下载安装（用户扩展 / 全局扩展） |
+| 🕰️ **版本管理** | 内置版本 + GitHub 在线拉取 / 本地版本；切换版本后配置、角色卡、API 自动落到选中版本 |
+| 🧠 **预设上限统一** | 内置 ST 所有预设统一上下文 1M（1,000,000）、最大回复 2w（20,000），开启解锁上下文 |
+| 📱 **Android / iOS** | 手机上本机运行 SillyTavern（本地数据 / 插件 / 自备 API），同时推荐在线像素酒馆一键直达 |
+| 🎄 **圣诞特别版** | 像素风雪夜开屏动画、全屏飘雪、圣诞帽 / 彩灯 / 圣诞横幅 |
 
-<div align="center">
+---
 
-### 🍎 macOS
+## 🖼️ 界面预览
 
-[![macOS Apple Silicon](https://img.shields.io/badge/macOS_Apple_Silicon_(M1–M4)-下载_DMG-333333?style=for-the-badge&logo=apple)](https://ghfast.top/https://github.com/leigegehaha/sillytavernlauncher/releases/download/v2.0.2/Tavern.Deepseek_2.0.2_aarch64.dmg)
-[![macOS Intel](https://img.shields.io/badge/macOS_Intel_x64-下载_DMG-333333?style=for-the-badge&logo=apple)](https://ghfast.top/https://github.com/leigegehaha/sillytavernlauncher/releases/download/v2.0.2/Tavern.Deepseek_2.0.2_x64.dmg)
+| 一键启动（Windows） | 角色卡集市 |
+|---|---|
+| ![首页](assets/screenshots/home.png) | ![集市](assets/screenshots/market.png) |
 
-1. 下载对应架构 `.dmg` → 双击挂载 → 拖入 `Applications`
-2. 双击打开 → 可能提示「已损坏，无法打开」（见下方修复 👇）
+| Android 本地版 | 手机端 SillyTavern | 在线像素酒馆 |
+|---|---|---|
+| ![Android 首页](assets/screenshots/mobile-home.png) | ![手机 ST](assets/screenshots/mobile-st.png) | ![在线像素酒馆](assets/screenshots/mobile-pixel.png) |
 
-#### 🔧 提示"文件已损坏"怎么办？
+---
 
-> 这不是真的损坏 — 是因为 App 没有签 Apple 开发者证书，macOS Gatekeeper 把它隔离了。
+## 🔍 功能详解
 
-**方式一：终端命令（推荐，一劳永逸）**
+### 1. 一键启动与内置 SillyTavern
 
-打开「终端」粘贴回车：
+- 内置 **SillyTavern 1.19.1** 完整源码与 `node_modules`（无需联网安装依赖），内置 **Node.js 22.12.0** 运行时，Windows / macOS 解压即用。
+- 首页一键启动 / 停止 SillyTavern，自动检测端口占用、仅清理自身 `server.js` 进程，避免误杀。
+- 自动写入默认配置（`dataRoot`、`configPath`），支持 **全局数据模式** 与 **当前版本独立数据模式**。
+- 默认自动连接 API（`power_user.auto_connect = true`），打开 SillyTavern 不会再出现「未连接到 API！」。
+- 默认中文界面：自动给 SillyTavern 打上 `zh-cn` 默认语言补丁，并在进入后默认中文。
+- 自动应用「像素酒馆」SillyTavern 主题皮肤（深色酒馆金配色）。
+- 内置预设与角色卡资源，开箱即用；首启自动配置内置版本，旧版内置版本自动迁移。
+
+### 2. 像素酒馆深度集成
+
+像素酒馆（[chat.xstavern.com](https://chat.xstavern.com/)）与酒馆专属大模型（[deepseektavern.com](https://deepseektavern.com/)）是同一账号体系：
+
+- **统一登录**：在启动器「API 连接」页登录像素酒馆账号，同时完成像素酒馆网页端 + 酒馆专属大模型（New API）登录。
+- **自动密钥**：登录后自动查找 / 创建名为 `launch-tavern-chat` 的令牌（与网页端注册生成的 `open-tavern-chat` 区分开），获取完整 `sk-` 密钥并写入供应商配置。
+- **登录即用**：登录后无需填写 API 地址与密钥，直接选择酒馆专属模型（默认推荐 **OOC · 破限模式** `deepseek-tavern-v2-pro-ooc`，可选 Pro / Low / XHigh），点击「应用此模型到 SillyTavern」即可。
+- **在线酒馆入口**：侧边栏「在线酒馆-像素酒馆」打开内置网页窗口直接进入像素酒馆；「像素酒馆介绍」页提供全面介绍、功能介绍、B 站介绍视频、客户端下载。
+- **预设上限统一**：所有预设与当前设置上下文长度统一 **1,000,000（1M）**、最大回复 **20,000（2w）**，避免思考过长吃掉正文。
+- **TTS / 生图自动配置**：自动将 `tavern-speech-2.8-turbo`（OpenAI 兼容 TTS，音色 `female-tianmei` 等）与 `gpt-image-2.6-flare` 等生图模型写入 SillyTavern，并给内置 ST 打上「自定义生图端点」补丁。
+- **主题皮肤**：自动安装「像素酒馆」主题，视觉风格与 chat.xstavern.com 一致。
+- **在线像素酒馆**：手机 / 桌面均可直接进入在线像素酒馆，功能与本地版一致，注册登录即可使用。
+
+### 3. 角色卡集市
+
+- **原创角色卡 / 公开角色卡** 双来源切换，支持分类、系列、标签、NSFW、搜索、按热度 / 下载量排序、分页（原创 900+ 张，公开 4000+ 张）。
+- **资源库**：集市内预设、世界书、正则资源一键导入 SillyTavern。
+- **角色卡详情**：封面、作者、标签、评分、下载量、系列、资源数量统计。
+- **查看全部介绍**：完整展示角色卡全部描述（description / 性格 / 场景 / 开场白 / 对话示例 / 系统提示词 / 历史后指令 / 作者备注 / 备选开场白）、全部世界书条目、全部正则脚本、全部预设（模型参数、系统提示词、提示词条目）以及原始 JSON。
+- **下载**：一键下载 `PNG 角色卡 + JSON` 到「下载/像素酒馆角色卡」目录。
+- **一键导入**：角色卡 PNG + 世界书 + 正则 + 预设四件套导入当前选中的 SillyTavern 版本；世界书自动关联到角色卡，正则写入 ST 正则扩展并启用，预设写入 OpenAI Settings 并激活。
+- **导入状态管理**：已导入的卡显示「已导入」标记与「取消导入」按钮；取消导入会删除角色卡、世界书、预设与新增正则并清除记录；重复导入会被阻止；历史导入也会按文件名识别。
+- **性能优化**：SQLite 本地导入记录、JSON/PNG 并发下载、共享 HTTP 客户端、`OnceCell` 去重缓存；打开详情后台预加载，查看 / 下载 / 导入共享缓存；导入成功后提示刷新 SillyTavern 前端。
+
+### 4. 多 API 供应商连接
+
+- 支持 4 种 API 格式：
+  - **OpenAI Chat Completions**（DeepSeek、OpenRouter、自定义中转等）
+  - **OpenAI Responses**（新版 Response API）
+  - **Anthropic Messages**（Claude 及兼容代理）
+  - **Google Gemini**
+- 多供应商管理：添加 / 编辑 / 删除、设置 Base URL、API Key、模型名、格式；测试连接、获取模型列表、设为当前使用、一键应用到 SillyTavern。
+- 登录像素酒馆后自动使用 `launch-tavern-chat` 密钥创建「酒馆专属大模型」供应商，无需手填 API 与密钥；仍可随时切换到自己配置的其他 API。
+- 供应商配置持久化在 `providers.json`（0600 权限），并同步旧版 `secrets.json` 逻辑。
+
+### 5. SillyTavern 自动集成（API / TTS / 生图 / 主题）
+
+- 「SillyTavern 自动集成」卡片位于 API 连接页：**未登录时灰显锁定**，登录像素酒馆账号后自动激活。
+- 可配置：
+  - 启动酒馆时自动应用聊天 API（酒馆专属大模型优先）
+  - 自动配置 TTS 语音合成模型 / 默认音色
+  - 自动配置图片生成模型
+  - 应用「像素酒馆」主题皮肤
+- 每次启动酒馆前自动重新应用设置；同时自动写入：
+  - `secrets.json`：`api_key_custom`、`api_key_custom_openai_tts`、`api_key_openai`
+  - `settings.json`：`oai_settings`（聊天源、模型、预设参数、1M 上下文 / 2w 回复）、TTS、SD、主题
+  - 所有 `OpenAI Settings/*.json` 预设统一为 1M / 2w
+  - 内置 ST 补丁：自定义生图端点、生图模型列表、默认中文
+
+### 6. 常用插件一键安装
+
+内置 10 个常用 SillyTavern 扩展，点击即可下载并安装到当前选中的酒馆版本（可勾选安装为全局扩展）：
+
+| 插件 | 说明 | 分类 |
+|---|---|---|
+| **EchoChamber** | 观众反应：为剧情生成 AI 观众弹幕式反应，增加沉浸感 | 玩法扩展 |
+| **Horae 时光记忆** | 记忆增强：长对话记忆检索与时间线管理 | 记忆增强 |
+| **Summaryception** | 自动摘要记忆：分层总结长对话，节省上下文 | 记忆增强 |
+| **Character Creator** | 用 LLM 辅助创建角色卡（人设 / 世界书 / 开场白） | 角色创作 |
+| **Character Library** | 角色库管理：发现、整理、管理与切换角色卡 | 角色管理 |
+| **Stepped Thinking** | 让角色分步思考后再回复，提升回复质量 | 对话增强 |
+| **World Info Recommender** | 根据对话上下文智能推荐世界书条目 | 世界书 |
+| **Pathweaver** | 把剧情变成冒险：路线选择与分支探索玩法 | 玩法扩展 |
+| **Image Auto Generation** | 自动根据对话内容生成配图 | 图像生成 |
+| **Chat Top Bar** | 官方扩展：聊天窗口顶部快捷操作栏 | 界面美化 |
+
+- 用户扩展安装到 `default-user/extensions/`，全局扩展安装到 `public/scripts/extensions/third-party/`；自动检测已安装状态，支持 GitHub 加速代理。
+
+### 7. SillyTavern 版本管理
+
+- 内置 SillyTavern 1.19.1（默认）；支持从 GitHub Releases 拉取其他版本并部署到本地，也支持扫描 / 添加本地已有版本。
+- 版本切换后，角色卡导入、API 配置、自动集成、预设上限等全部作用于当前选中的版本。
+- 支持版本备份、日志查看、Node 兼容性检测与缺失依赖修复。
+
+### 8. 我的角色卡 / 世界书 / 预设 / 扩展
+
+- **我的角色卡**：浏览、搜索、导入 / 上传 PNG 角色卡、批量导入、预览角色详情、删除管理。
+- **世界书**：查看 / 导入 / 编辑当前酒馆的世界书 JSON。
+- **预设**：内置精选预设库 + 一键导入多个分类预设；支持全局预设 / 角色卡内置预设管理。
+- **扩展管理**：查看、启用 / 禁用、删除已安装的 SillyTavern 扩展。
+- **酒馆选项**：直接编辑 SillyTavern 配置（端口、监听、白名单、CORS、SSL、备份、缓存、限流、SSO 等）。
+
+### 9. 角色卡制作 Build 与 Wiki
+
+- **角色卡制作**：侧边栏直接打开 **Build（cardbuilder.xstavern.com）**，在线制作角色卡。
+- **酒馆 Wiki**：内置 SillyTavern 中文 Wiki（[sillytaverncn.com](https://sillytaverncn.com/)）页面，也支持独立窗口打开。
+- **教程**：聚合官方文档、模型配置、API 密钥、TTS、酒馆卡蒸馏、Wiki 等教程入口。
+- **酒馆专属大模型**：余额 / 充值 / 令牌 / API Key 获取入口。
+
+### 10. 移动端 Android / iOS
+
+- **Android**：原生 Java + WebView + JNI 嵌入 **nodejs-mobile 18.20.4**；内置 SillyTavern 1.19.1 资源；前台服务保持运行；支持本地数据 / 插件 / 自备 API；支持在浏览器或应用内打开本地 `127.0.0.1:11451`。
+- **iOS**：Swift + WKWebView + NodeMobile.xcframework，同一套移动端 UI 与本地 ST 运行逻辑；需 Xcode 构建签名（详见 [mobile/README.md](mobile/README.md)）。
+- 移动端推荐在线像素酒馆：点击「进入像素酒馆（在线）」直接打开新页面使用，功能与桌面一致。
+
+### 11. 圣诞特别版与主题美化
+
+- **开屏动画**：像素风雪夜 / 圣诞树 / 飘雪 / 礼物盒打开动画，文案「酒馆启动器 · 联合像素酒馆 · 专属折扣 双 12 限时充值活动」。
+- 只在启动器打开时播放一次；支持点击跳过。
+- 全屏飘雪 Canvas 装饰、标题栏圣诞帽与「圣诞特别版」徽章、彩灯挂饰、侧边栏灯串、顶部圣诞横幅。
+- 侧边栏「在线酒馆-像素酒馆」带「强烈推荐」斜飘带。
+
+### 12. 桌面端工具与安全
+
+- 系统信息面板、快捷打开配置目录 / 数据目录 / 日志目录 / 酒馆目录 / 扩展目录 / Node / Git。
+- 自动检查更新、GitHub 镜像代理 / 网络代理设置、网络诊断。
+- 控制台实时日志、进程状态；关闭窗口时如酒馆运行中 / 安装任务进行中会二次确认并安全停止。
+- Rust 后端全量安全检查：路径穿越防护、原子写入、权限 0600 保存密钥、防误删、正确清理子进程等。
+
+---
+
+## 🛠 技术栈与项目结构
+
+- **桌面端**：Tauri v2（Rust）+ Vue 3 + TypeScript + Vite + Tailwind CSS + daisyUI + Phosphor Icons
+- **后端模块**（`src-tauri/src/`）：
+  - `pixel_tavern.rs`：像素酒馆账号、集市、导入、资源、插件、自动集成、多供应商
+  - `sillytavern.rs`：ST 启动 / 停止 / 版本管理 / 配置 / 日志 / 内置资源
+  - `deep_tavern/`：DeepTavern 聊天引擎、角色卡读取、ST 代理、预设、余额
+  - `config.rs` / `secrets.rs` / `node.rs` / `git.rs` / `extensions.rs` / `presets.rs` / `character.rs` 等
+- **前端页面**（`src/views/`）：一键启动、酒馆专属大模型、像素酒馆介绍、API 连接、我的角色卡、角色卡集市、角色卡制作、常用插件、扩展管理、酒馆选项、版本管理、教程、控制台、酒馆 Wiki、设置
+- **移动端**（`mobile/`）：
+  - `mobile/www/`：双端共用移动 UI（原生 HTML/CSS/JS）
+  - `mobile/android/`：Android 原生工程（Gradle 8.14 / AGP 8.13 / NDK 27 / CMake）
+  - `mobile/ios/`：iOS 原生工程（XcodeGen 生成 `TavernMobile.xcodeproj`，Swift + ObjC++）
+
+---
+
+## 🚀 从源码构建
+
+### 桌面端（macOS / Windows / Linux）
 
 ```bash
-sudo xattr -rd com.apple.quarantine "/Applications/Tavern Deepseek.app"
-```
-
-**方式二：系统设置放行**
-
-「系统设置 → 隐私与安全性」→ 底部会看到被拦截的记录 → 点击 **「仍要打开」**
-
-只需操作一次，之后更新版本也不需要重复 ✅
-
-> 💡 或下载一键修复脚本：[fix-macos.sh](https://raw.githubusercontent.com/leigegehaha/sillytavernlauncher/refs/heads/GUI/scripts/fix-macos.sh) → 终端运行 `bash ~/Downloads/fix-macos.sh`
-
-### 🪟 Windows
-
-[![Windows x64](https://img.shields.io/badge/Windows_x64-下载_安装包-0078D6?style=for-the-badge&logo=windows)](https://ghfast.top/https://github.com/leigegehaha/sillytavernlauncher/releases/download/v2.0.2/Tavern.Deepseek_2.0.2_x64-setup.exe)
-
-下载安装包 → 双击安装 → 开始使用
-
-### 🐧 Linux
-
-[![Linux deb](https://img.shields.io/badge/Linux_.deb_(Debian/Ubuntu)-下载-FCC624?style=for-the-badge&logo=linux)](https://ghfast.top/https://github.com/leigegehaha/sillytavernlauncher/releases/download/v2.0.2/Tavern.Deepseek_2.0.2_amd64.deb)
-[![Linux AppImage](https://img.shields.io/badge/Linux_.AppImage_(免安装)-下载-FCC624?style=for-the-badge&logo=linux)](https://ghfast.top/https://github.com/leigegehaha/sillytavernlauncher/releases/download/v2.0.2/Tavern.Deepseek_2.0.2_amd64.AppImage)
-
-</div>
-
-> 🔁 备用代理：`https://ghproxy.cc/` `https://gh.llkk.cc/` | [📋 GitHub Release 页](https://github.com/leigegehaha/sillytavernlauncher/releases/tag/v2.0.2)
-
----
-
-## 🛠️ 从源码构建
-
-```bash
-# 克隆仓库
-git clone https://github.com/leigegehaha/sillytavernlauncher.git
-cd sillytavernlauncher
-
-# 安装依赖 (推荐 bun)
-bun install
-
+# 前端依赖
+npm install
 # 开发模式
-bun run tauri dev
-
-# 生产构建
-bun run tauri build
+npx tauri dev
+# 构建安装包（需要 Rust 工具链）
+npx tauri build
 ```
 
-> 需要 [Rust](https://rustup.rs/) (latest stable) + [Bun](https://bun.sh/) 或 Node.js 18+
+Windows 交叉编译（macOS 上使用 cargo-xwin）：
+
+```bash
+npm run build
+npx tauri build --target x86_64-pc-windows-msvc --runner cargo-xwin --config src-tauri/tauri.windows.conf.json
+npx tauri build --target aarch64-pc-windows-msvc --runner cargo-xwin --config src-tauri/tauri.windows.conf.json
+```
+
+> 说明：Windows 交叉编译需准备 `resources/node` 对应架构的 Node、`src-tauri/tauri.windows.conf.json`，以及 cargo-xwin + LLVM/lld；`scripts/build-windows-clang.mjs` 为 ARM64 C 编译器包装。
+
+### Android
+
+```bash
+cd mobile/android
+./gradlew assembleRelease   # APK
+./gradlew bundleRelease     # AAB
+```
+
+需要 Android SDK（platform 36、build-tools 36）、NDK `27.0.12077973`、CMake `3.22.1`、JDK 17+。首次构建前确认 `app/src/main/assets/sillytavern.zip` 与 `app/src/main/jniLibs/arm64-v8a/{libnode.so,libc++_shared.so}` 已就位（详见 `mobile/README.md`）。
+
+### iOS
+
+```bash
+cd mobile/ios
+./generate-project.sh   # 需要 xcodegen
+open TavernMobile.xcodeproj
+```
+
+需要 macOS + Xcode + Apple 开发者签名；`NodeMobile.xcframework`、SillyTavern 资源与共享 `www` 已由脚本同步。
 
 ---
 
-## 📂 项目结构
+## 📜 更新历史
 
-<details>
-<summary><b>点击展开目录树 📁</b></summary>
+### v3.0.0 — 2026-12-16 · 圣诞特别版（当前版本）
 
-```
-sillytavern-launcher/
-├── src/                        # Vue 3 前端
-│   ├── views/
-│   │   ├── DeepSeek.vue        # 🍺 酒馆大模型
-│   │   ├── ApiConfig.vue       # 🔑 API 连接
-│   │   ├── Home.vue            # ▶️ 一键启动
-│   │   ├── Resources.vue       # 🃏 角色卡管理
-│   │   ├── Extensions.vue      # 🔌 拓展管理
-│   │   ├── Tavern.vue          # ⚙️ 酒馆选项
-│   │   ├── Versions.vue        # 📦 版本管理
-│   │   ├── Console.vue         # 🖥️ 控制台
-│   │   ├── Tools.vue           # 🛠️ 教程
-│   │   └── Settings.vue        # 设置
-│   ├── deep-tavern/            # 🗣️ DeepTavern 内置聊天
-│   │   ├── DeepTavernView.vue  # 全屏聊天主视图
-│   │   ├── components/         # 酒馆主题组件
-│   │   ├── stores/             # reactive 状态管理
-│   │   ├── composables/        # useStreamChat, useParticles
-│   │   ├── styles/             # tavern-theme.css
-│   │   └── types/              # TS 类型定义
-│   ├── components/
-│   │   ├── TavernAccount.vue   # 酒馆大模型账户
-│   │   └── BackgroundVideo.vue # 动态背景
-│   └── layouts/Oheader.vue     # 中世纪酒馆侧边栏
-├── src-tauri/                  # Rust 后端
-│   ├── src/
-│   │   ├── lib.rs              # 应用入口
-│   │   ├── sillytavern.rs      # SillyTavern 管理
-│   │   ├── deep_tavern/        # DeepTavern 后端
-│   │   │   ├── api_config.rs   # API 配置管理
-│   │   │   ├── character_reader.rs # 角色卡读取
-│   │   │   ├── chat_engine.rs  # 流式聊天引擎
-│   │   │   └── chat_storage.rs # 聊天记录存储
-│   │   ├── secrets.rs          # API 密钥管理
-│   │   ├── tavern_api.rs       # 酒馆 API 客户端
-│   │   ├── config.rs           # 配置管理
-│   │   └── character.rs        # 角色卡处理
-│   └── tauri.conf.json
-├── assets/
-│   ├── logo.png
-│   └── media/                  # 截图 & 演示视频
-└── .github/workflows/          # CI/CD 自动构建
-```
+**新增**
+- 🎆 像素酒馆全链路集成：统一账号登录、自动创建 `launch-tavern-chat` 密钥、登录后直接选择酒馆专属模型并应用
+- 🃏 角色卡集市大升级：原创 + 公开角色卡、预设 / 世界书 / 正则资源库、查看全部介绍、下载 PNG+JSON、一键导入四件套（卡+世界书+正则+预设）、已导入标记、取消导入、重复导入拦截
+- 🔌 多 API 供应商管理：OpenAI Chat Completions / OpenAI Responses / Anthropic / Google Gemini
+- 🎄 圣诞特别版：像素风开屏动画、飘雪、圣诞帽 / 彩灯 / 横幅；「强烈推荐」飘带
+- 📱 Android 版（本机运行 SillyTavern + 在线像素酒馆入口）；iOS 工程与源码
+- 🧩 常用插件一键安装（10 个精选插件）
+- 📚 酒馆 Wiki 页面、像素酒馆介绍页、教程页
+- ⚙️ SillyTavern 自动集成（API / TTS / 生图 / 主题，未登录灰显，登录后激活）
+- 🧠 所有预设统一上下文 1M / 最大回复 2w
+- 🍎 macOS 版本、Windows x64 / ARM64 安装包
 
-</details>
+**优化 / 修复**
+- 一键导入加速：并发下载 + 共享客户端 + 缓存；打开详情后台预加载
+- 移除旧「在线资源库 / 酒馆聊天」入口，侧边栏重构为「我的角色卡 / 角色卡集市 / 角色卡制作」等
+- 全面审查并修复 35+ 个前后端 Bug（路径穿越、并发、进程清理、配置原子写、密钥权限等）
+- Windows 首次启动版本识别竞态、侧边栏横向滚动条、路径前缀等问题修复
+- SillyTavern 1.19.1 升级（内置版本 + 依赖 + 中文默认 + 自动连接 API）
+
+### v2.0.2 — 2026-06
+- 修复 macOS Node.js 路径不匹配问题，内置 `node_modules`，清理 secrets 防止泄漏
+- 更新下载链接与 macOS 修复脚本
+
+### v2.0.1 / v2.0.0 — 2026 初
+- 全新的中世纪酒馆风格 UI、侧边栏导航、一键启动与多版本管理
+- 内置 SillyTavern 下载 / 部署 / 配置管理、角色卡与世界书、预设管理、扩展管理、控制台日志、设置中心
+
+### v1.x 系列 — 2026-04 ～ 2026-05
+- v1.0.8：修复 tar.gz 解压失败（willflier PR）与 macOS 可用性
+- v1.0.7：修复 macOS 内置 Node.js 解压与数据目录
+- v1.0.5：修复非 Windows Node.js 下载格式、权限丢失、多显示器 DPI 缩放
+- v1.0.3 / v1.0.4：酒馆数据模式、路径统一、端口占用、更新器工作目录等修复
+- v1.0.0 ～ v1.0.2：酒馆一键安装 / 启动 / 管理基础框架、Node/Git 环境检测与安装
+
+### v0.x 系列 — 2025 ～ 2026-03
+- 项目起步：SillyTavern 本地安装、启动、配置与角色卡管理原型
 
 ---
 
-## 🎨 设计风格
+## 🙏 致谢与许可
+
+- 基于 [al01cn/sillyTavern-launcher](https://github.com/al01cn/sillytavern-launcher) 重写与扩展，感谢原作者。
+- 感谢 [SillyTavern](https://github.com/SillyTavern/SillyTavern)、[nodejs-mobile](https://github.com/nodejs-mobile/nodejs-mobile) 及所有插件作者。
+- 采用 [MIT License](LICENSE) 开源。
 
 <div align="center">
 
-```
-╔══════════════════════════════════════╗
-║   中世纪酒馆 · 羊皮卷轴 · 暗黑奇幻  ║
-╠══════════════════════════════════════╣
-║  底色  #120c08    金辉  #e6b422     ║
-║  边框  #b48c64    文字  #d4a574     ║
-║  玻璃拟态侧边栏   动态火焰背景      ║
-╚══════════════════════════════════════╝
-```
+**Tavern Deepseek · 酒馆启动器** · Made with ❤️ by 磊哥哥
 
-</div>
-
----
-
-## 🧪 路线图
-
-- [x] macOS 原生支持
-- [x] DeepSeek Tavern 酒馆大模型集成
-- [x] 角色卡管理 + 105 内置角色卡
-- [x] GitHub Actions 跨平台自动构建
-- [x] **DeepTavern** — 内置沉浸式聊天客户端（中世纪酒馆 UI）
-- [x] 内置 SillyTavern + Node.js（零配置启动）
-- [x] 内置角色卡 + 预设（开箱即用）
-- [ ] TTS 语音合成集成
-- [ ] 更多模型 Provider 支持
-
----
-
-## ❓ 常见问题
-
-<details>
-<summary><b>🍎 macOS 提示"已损坏，无法打开"/"无法验证开发者"</b></summary>
-<br>
-
-**你会看到的错误信息：**
-
-> 「Tavern Deepseek.app」已损坏，无法打开。你应该将它移到废纸篓。
-> _或_
-> 无法打开「Tavern Deepseek.app」，因为无法验证开发者。
-
-**原因**：App 未签 Apple 开发者证书（$99/年），macOS Gatekeeper 会自动隔离从网上下载的未签名应用。**文件本身没有损坏**。
-
-**解决方式（二选一）**：
-
-| 方式 | 操作 | 效果 |
-|------|------|------|
-| 🖥️ **终端命令** | 粘贴运行 `sudo xattr -rd com.apple.quarantine "/Applications/Tavern Deepseek.app"` | 一劳永逸，移除隔离标记 |
-| ⚙️ **系统设置** | 「系统设置 → 隐私与安全性」→ 底部点击「仍要打开」 | 手动放行，每次更新需重复 |
-
-> 💡 这是**一次性操作** — 同版本不需要重复。更新到新版本时可能需要再执行一次。
-
-</details>
-
-<details>
-<summary><b>🔌 启动后提示"未找到内置酒馆"</b></summary>
-
-v2.0.2 起已内置 SillyTavern + Node.js + 所有依赖，开箱即用。如果仍提示未找到：
-
-1. 确认下载的是 **v2.0.2+** 版本（安装包大小 > 160MB）
-2. 检查网络连接（首次启动需联网安装依赖 `npm install`）
-3. 在 **版本管理** 页面查看 SillyTavern 状态
-4. 查看控制台日志排查具体错误
-</details>
-
-<details>
-<summary><b>🪟 Windows 安装时 SmartScreen 阻止</b></summary>
-
-点击 **"更多信息"** → **"仍要运行"** 即可。原因同上 — App 未签代码证书。
-</details>
-
----
-
-<div align="center">
-
-## 📄 致谢 & 许可
-
-基于 [al01cn/sillyTavern-launcher](https://github.com/al01cn/sillyTavern-launcher) 开发
-
-由 **磊哥哥** ❤️ 维护 · 「磊哥哥科技拆解室」 · MIT License
-
-<br>
-
-*"来酒馆坐坐，喝一杯，聊聊天。"* 🍻
-
-<br>
-
-<img src="assets/logo.png" alt="Bottom" width="64" />
+[⬆ 回到顶部](#tavern-deepseek--酒馆启动器)
 
 </div>

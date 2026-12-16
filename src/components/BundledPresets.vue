@@ -1,11 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
 import { PhGear, PhStar } from '@phosphor-icons/vue'
 import { toast } from 'vue-sonner'
-import { useI18n } from 'vue-i18n'
 
-const { t } = useI18n()
 const isTauri = !!(window as any).__TAURI_INTERNALS__
 const emit = defineEmits<{
   (e: 'presetImported'): void

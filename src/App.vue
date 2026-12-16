@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { onBeforeUnmount, onMounted, computed, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import Oheader from './layouts/Oheader.vue'
 import { Toaster } from 'vue-sonner'
 import { invoke } from '@tauri-apps/api/core'
-import { confirm } from '@tauri-apps/plugin-dialog'
 import { listen } from '@tauri-apps/api/event'
 
 import { getCurrentWindow } from '@tauri-apps/api/window'
@@ -19,15 +19,55 @@ import WorldInfoDialog from './components/WorldInfoDialog.vue'
 import UploadWorldInfoDialog from './components/UploadWorldInfoDialog.vue'
 import ChatDialog from './components/ChatDialog.vue'
 import OneClickCapsule from './components/OneClickCapsule.vue'
+import ChristmasSplash from './components/ChristmasSplash.vue'
+import ChristmasDecor from './components/ChristmasDecor.vue'
 import { initConsoleState, consoleStatus, stopProcess, setConsoleRouter } from './lib/consoleState'
 import { checkUpdate } from './lib/updater'
+import { Dialog } from './lib/useDialog'
+import { installState, resetInstallState } from './lib/useInstall'
+import { oneClickState, finishOneClickSetup } from './lib/useOneClick'
 import { initDownloadProgressListener } from './lib/useNodeGitInstall'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const router = useRouter()
+const route = useRoute()
+
+// DeepTavern 全屏模式：不显示侧边栏
+const isDeepTavern = computed(() => route.path === '/deep-tavern')
 
 // 浏览器降级：非 Tauri 环境跳过原生 API
 const isTauri = !!(window as any).__TAURI_INTERNALS__
+
+// === 圣诞特别版开屏动画：只在启动器打开时播放一次 ===
+const showXmasSplash = ref(true)
+const xmasGreeting = ref('正在打开酒馆启动器…')
+const splashRun = ref(0)
+let splashTimer: number | undefined
+
+const playXmasSplash = (duration = 2600, greeting = '正在打开酒馆启动器…') => {
+  if (splashTimer) window.clearTimeout(splashTimer)
+  xmasGreeting.value = greeting
+  splashRun.value++
+  showXmasSplash.value = true
+  splashTimer = window.setTimeout(() => {
+    showXmasSplash.value = false
+    splashTimer = undefined
+  }, duration)
+}
+
+const closeXmasSplash = () => {
+  if (splashTimer) window.clearTimeout(splashTimer)
+  splashTimer = undefined
+  showXmasSplash.value = false
+}
+
+onMounted(() => {
+  playXmasSplash(2600, '正在打开酒馆启动器…')
+})
+
+onBeforeUnmount(() => {
+  if (splashTimer) window.clearTimeout(splashTimer)
+})
 
 onMounted(async () => {
   if (!isTauri) return
@@ -44,26 +84,45 @@ onMounted(async () => {
     checkUpdate().catch(console.error)
   }, 1500)
 
-  // 拦截关闭窗口事件
+  // 统一拦截关闭窗口事件（原生关闭 / 标题栏 X 按钮都走这里）
+  let isForceClosing = false
   const appWindow = getCurrentWindow()
   appWindow.onCloseRequested(async event => {
-    if (consoleStatus.value === 1 || consoleStatus.value === 2) {
-      event.preventDefault()
+    if (isForceClosing) return
+    const isRunning = consoleStatus.value === 1 || consoleStatus.value === 2
+    const isRunningTask =
+      (installState.show && ['downloading', 'extracting', 'installing', 'deleting'].includes(installState.status)) ||
+      oneClickState.isActive
 
-      const yes = await confirm(t('home.tavernIsRunningCloseApp'), {
-        title: t('home.confirmClose'),
-        kind: 'warning',
-        okLabel: t('common.confirm'),
-        cancelLabel: t('common.cancel'),
-      })
+    if (!isRunning && !isRunningTask) return
 
-      if (yes) {
+    event.preventDefault()
+    const msg = isRunning
+      ? t('home.tavernIsRunningCloseApp')
+      : (locale.value === 'zh-CN'
+        ? '自动化流程或安装任务正在进行中。强制关闭将中断所有进度并退回初始状态，确定要关闭吗？'
+        : 'Automation or installation tasks are running. Force closing will interrupt all progress and reset to the initial state. Are you sure you want to close?')
+    Dialog.warning({
+      title: t('home.confirmClose'),
+      msg,
+      showCancel: true,
+      confirmText: locale.value === 'zh-CN' ? '确认关闭' : 'Force Close',
+      cancelText: t('common.cancel'),
+      onConfirm: async () => {
+        isForceClosing = true
         try {
-          await stopProcess()
+          await invoke('cancel_install')
         } catch (_e) {}
+        resetInstallState()
+        if (oneClickState.isActive) finishOneClickSetup()
+        if (isRunning) {
+          try {
+            await stopProcess()
+          } catch (_e) {}
+        }
         await appWindow.destroy()
-      }
-    }
+      },
+    })
   })
 
   // 检查是否已经在运行
@@ -87,7 +146,13 @@ onMounted(async () => {
 </script>
 
 <template>
-  <Oheader>
+  <!-- DeepTavern 全屏模式：不渲染侧边栏 -->
+  <template v-if="isDeepTavern">
+    <router-view />
+    <Toaster />
+  </template>
+
+  <Oheader v-else>
     <!-- 页面区域 -->
     <router-view />
 
@@ -116,6 +181,16 @@ onMounted(async () => {
     </template>
     <Toaster />
   </Oheader>
+
+  <!-- 圣诞特别版：全屏飘雪装饰 -->
+  <ChristmasDecor v-if="!isDeepTavern" />
+  <!-- 圣诞特别版：开屏加载动画（首次打开 / 后台重新打开） -->
+  <ChristmasSplash
+    :key="splashRun"
+    :show="showXmasSplash"
+    :greeting="xmasGreeting"
+    @close="closeXmasSplash"
+  />
 </template>
 
 <style scoped></style>

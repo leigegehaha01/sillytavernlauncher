@@ -70,7 +70,6 @@ const handleMaskClick = () => {
           class="flex-1 py-3 rounded-xl font-bold text-slate-500 bg-slate-100 hover:bg-slate-200 transition-colors text-[13px]"
           @click="handleAction('cancel')"
         >
-          >
           {{ dialogState.cancelText }}
         </button>
         <button
@@ -78,7 +77,6 @@ const handleMaskClick = () => {
           class="flex-1 py-3 rounded-xl font-bold text-blue-500 bg-blue-50 hover:bg-blue-100 transition-colors text-[13px]"
           @click="handleAction('third')"
         >
-          >
           {{ dialogState.thirdBtnText }}
         </button>
         <button

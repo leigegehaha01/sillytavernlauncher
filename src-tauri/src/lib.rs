@@ -16,6 +16,8 @@ pub mod utils;
 pub mod worldinfo;
 pub mod secrets;
 pub mod tavern_api;
+pub mod deep_tavern;
+pub mod pixel_tavern;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 顶层 use
@@ -244,27 +246,39 @@ pub fn run() {
                     }
                 }
 
-                // 2. 自动配置内置酒馆
+                // 2. 自动配置内置酒馆（仅当用户尚未配置任何酒馆版本时；不覆盖用户主动选择的在线/本地版本）
                 if let Ok(bundled_path) = sillytavern::get_bundled_tavern_path(handle.clone()) {
-                    let mut config = config::read_app_config_from_disk(&handle);
-                    let needs_update = config.sillytavern.version.version.is_empty()
-                        || !config.initial_setup_completed
-                        || config.sillytavern.version.path != bundled_path;
-                    if needs_update {
-                        // 检查内置酒馆是否有 node_modules
-                        let tavern_dir = std::path::PathBuf::from(&bundled_path);
-                        let has_nm = tavern_dir.join("node_modules").join("express").exists();
-                        config.sillytavern.version = crate::types::LocalTavernItem {
-                            version: "1.18.0".to_string(),
-                            path: bundled_path,
-                            has_node_modules: has_nm,
-                        };
-                        if !config.initial_setup_completed {
+                    let tavern_dir = std::path::PathBuf::from(&bundled_path);
+                    // 内置目录必须真实可用（含 package.json / server.js）才自动配置
+                    if tavern_dir.join("package.json").exists() && tavern_dir.join("server.js").exists() {
+                        let mut config = config::read_app_config_from_disk(&handle);
+                        // 提取内置目录的版本号，如 sillytavern-1.19.1 -> 1.19.1
+                        let bundled_version = tavern_dir
+                            .file_name()
+                            .and_then(|n| n.to_str())
+                            .and_then(|n| n.strip_prefix("sillytavern-"))
+                            .unwrap_or("1.19.1")
+                            .to_string();
+                        let cur_path = config.sillytavern.version.path.replace('\\', "/");
+                        let is_currently_bundled = cur_path.contains("/resources/sillytavern-");
+                        let needs_update = (config.sillytavern.version.version.is_empty()
+                            && config.sillytavern.version.path.is_empty())
+                            // 用户之前用的是旧内置版本（resources/sillytavern-1.18.0）：自动升级到新内置版本
+                            || (is_currently_bundled && config.sillytavern.version.path != bundled_path);
+                        if needs_update {
+                            let has_nm = tavern_dir.join("node_modules").join("express").exists();
+                            config.sillytavern.version = crate::types::LocalTavernItem {
+                                version: bundled_version.clone(),
+                                path: bundled_path,
+                                has_node_modules: has_nm,
+                            };
                             config.initial_setup_completed = true;
+                            if config.setup_checkpoint.is_none() {
+                                config.setup_checkpoint = Some("DONE".to_string());
+                            }
+                            let _ = config::write_app_config_to_disk(&handle, &config);
+                            tracing::info!("已自动配置内置酒馆 v{}, has_node_modules: {}, path: {}", bundled_version, has_nm, config.sillytavern.version.path);
                         }
-                        config.setup_checkpoint = Some("DONE".to_string());
-                        let _ = config::write_app_config_to_disk(&handle, &config);
-                        tracing::info!("已自动配置内置酒馆 v1.18.0, has_node_modules: {}, path: {}", has_nm, config.sillytavern.version.path);
                     }
                 }
             });
@@ -416,6 +430,7 @@ pub fn run() {
             presets::list_presets,
             presets::import_preset_file,
             presets::read_preset_file,
+            presets::save_preset_file,
             presets::delete_presets,
             // 正则
             presets::list_regex_scripts,
@@ -425,12 +440,63 @@ pub fn run() {
             chat::list_chats,
             chat::read_chat,
             chat::delete_chats,
+            // DeepTavern 聊天
+            deep_tavern::api_config::dt_get_api_config,
+            deep_tavern::character_reader::dt_list_characters,
+            deep_tavern::character_reader::dt_read_character,
+            deep_tavern::character_reader::dt_read_character_full,
+            deep_tavern::character_reader::dt_read_world_info,
+            deep_tavern::character_reader::dt_list_world_infos,
+            deep_tavern::character_reader::dt_save_world_info,
+            deep_tavern::character_reader::dt_delete_world_info,
+            deep_tavern::character_reader::dt_save_character_extensions,
+            deep_tavern::chat_engine::dt_cancel_generation,
+            deep_tavern::chat_engine::dt_send_message,
+            deep_tavern::chat_engine::dt_get_models,
+            deep_tavern::balance::dt_get_balance,
+            deep_tavern::st_proxy::dt_proxy_st_api,
+            deep_tavern::st_proxy::dt_check_st_available,
+            deep_tavern::chat_storage::dt_list_chats,
+            deep_tavern::chat_storage::dt_read_chat,
+            deep_tavern::chat_storage::dt_create_chat,
+            deep_tavern::chat_storage::dt_append_message,
+            deep_tavern::chat_storage::dt_delete_chat,
             // 提权支持
             elevation::is_elevated,
             elevation::elevate_process,
             // 本地酒馆扫描
             finderst::scan_local_sillytavern,
             finderst::cancel_scan_local_sillytavern,
+            presets::save_preset_from_bytes,
+            // 像素酒馆集成
+            pixel_tavern::pt_open_web_window,
+            pixel_tavern::pt_login,
+            pixel_tavern::pt_session_status,
+            pixel_tavern::pt_logout,
+            pixel_tavern::pt_market_list,
+            pixel_tavern::pt_market_meta,
+            pixel_tavern::pt_market_detail,
+            pixel_tavern::pt_market_prefetch,
+            pixel_tavern::pt_market_full_card,
+            pixel_tavern::pt_market_download_card,
+            pixel_tavern::pt_market_import,
+            pixel_tavern::pt_market_imported_map,
+            pixel_tavern::pt_market_existing_characters,
+            pixel_tavern::pt_market_unimport,
+            pixel_tavern::pt_resources_list,
+            pixel_tavern::pt_import_resource,
+            pixel_tavern::pt_apply_to_st,
+            pixel_tavern::pt_list_featured_plugins,
+            pixel_tavern::pt_install_featured_plugin,
+            pixel_tavern::pt_list_providers,
+            pixel_tavern::pt_save_providers,
+            pixel_tavern::pt_fetch_provider_models,
+            pixel_tavern::pt_test_provider,
+            pixel_tavern::pt_apply_provider_to_st,
+            pixel_tavern::pt_get_pixel_tavern_config,
+            pixel_tavern::pt_save_pixel_tavern_config,
+            pixel_tavern::pt_site_info,
+            pixel_tavern::pt_fetch_image,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

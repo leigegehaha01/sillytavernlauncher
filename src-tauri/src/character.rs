@@ -260,8 +260,11 @@ fn get_bundled_presets_dir(app: &AppHandle) -> PathBuf {
 }
 
 fn get_user_presets_dir(app: &AppHandle) -> PathBuf {
+    // SillyTavern 的 OpenAI 预设固定保存在 default-user/OpenAI Settings/
+    // 见 sillytavern/src/constants.js USER_DIRECTORY_TEMPLATE.openAI_Settings = 'OpenAI Settings'
+    // 之前误写为 'settings' 导致预设虽复制成功但 ST 完全读不到
     let data_dir = crate::utils::get_st_data_dir(app);
-    data_dir.join("default-user").join("settings")
+    data_dir.join("default-user").join("OpenAI Settings")
 }
 
 #[tauri::command]
@@ -365,10 +368,11 @@ pub async fn import_bundled_preset(
             fs::create_dir_all(&target_dir).map_err(|e| format!("创建目录失败: {}", e))?;
         }
 
-        // Presets go to settings/AI配置名称.json
+        // OpenAI 预设保存到 default-user/OpenAI Settings/<预设名>.json
+        // 默认禁止覆盖；同名时返回错误，由前端提示用户
         let target_path = target_dir.join(&file_name);
         if target_path.exists() {
-            return Err("同名预设已存在".to_string());
+            return Err(format!("同名预设已存在：{}（请先在酒馆里删除或重命名后重试）", file_name));
         }
 
         fs::copy(&source_path, &target_path).map_err(|e| format!("复制失败: {}", e))?;

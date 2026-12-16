@@ -9,6 +9,10 @@ import Resources from '../views/Resources.vue'
 import Console from '../views/Console.vue'
 import Settings from '../views/Settings.vue'
 import ApiConfig from '../views/ApiConfig.vue'
+import PixelTavern from '../views/PixelTavern.vue'
+import Market from '../views/Market.vue'
+import Plugins from '../views/Plugins.vue'
+import Wiki from '../views/Wiki.vue'
 
 const routes = [
   {
@@ -60,6 +64,26 @@ const routes = [
     path: '/api-config',
     name: 'ApiConfig',
     component: ApiConfig,
+  },
+  {
+    path: '/pixel-tavern',
+    name: 'PixelTavern',
+    component: PixelTavern,
+  },
+  {
+    path: '/market',
+    name: 'Market',
+    component: Market,
+  },
+  {
+    path: '/plugins',
+    name: 'Plugins',
+    component: Plugins,
+  },
+  {
+    path: '/wiki',
+    name: 'Wiki',
+    component: Wiki,
   },
 ]
 

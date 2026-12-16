@@ -294,7 +294,7 @@
       <div v-else class="divide-y divide-slate-50 dark:divide-slate-700">
         <div
           v-for="release in releases"
-          :key="release.id"
+          :key="release.tag_name"
           class="p-5 hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition-colors group"
         >
           <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4">

@@ -42,6 +42,8 @@ pub fn get_current_lang(app: &AppHandle) -> Lang {
 
 pub fn read_app_config_from_disk(app: &AppHandle) -> AppConfig {
     let config_path = get_config_path(app);
+    // 配置文件存在但损坏时：先备份原文件，绝不把默认配置直接覆盖写回去
+    let mut config_broken = false;
 
     let mut config = if !config_path.exists() {
         AppConfig::default()
@@ -51,7 +53,17 @@ pub fn read_app_config_from_disk(app: &AppHandle) -> AppConfig {
             Err(_) => return AppConfig::default(),
         };
 
-        let mut json_val: serde_json::Value = serde_json::from_str(&content).unwrap_or_default();
+        let parsed_json = serde_json::from_str::<serde_json::Value>(&content);
+        let mut json_val = match parsed_json {
+            Ok(v) => v,
+            Err(e) => {
+                tracing::error!("配置文件解析失败（将备份原文件并回退默认配置）: {}", e);
+                let backup = config_path.with_extension(format!("json.broken-{}", chrono::Local::now().format("%Y%m%d%H%M%S")));
+                let _ = fs::copy(&config_path, &backup);
+                config_broken = true;
+                serde_json::Value::Object(serde_json::Map::new())
+            }
+        };
 
         // Migration: If sillytavern.version is a string, convert it to LocalTavernItem object
         if let Some(st) = json_val.get_mut("sillytavern") {
@@ -106,7 +118,16 @@ pub fn read_app_config_from_disk(app: &AppHandle) -> AppConfig {
             }
         }
 
-        serde_json::from_value::<AppConfig>(json_val).unwrap_or_default()
+        match serde_json::from_value::<AppConfig>(json_val) {
+            Ok(c) => c,
+            Err(e) => {
+                tracing::error!("配置字段反序列化失败（将备份原文件并回退默认配置）: {}", e);
+                let backup = config_path.with_extension(format!("json.broken-{}", chrono::Local::now().format("%Y%m%d%H%M%S")));
+                let _ = fs::copy(&config_path, &backup);
+                config_broken = true;
+                AppConfig::default()
+            }
+        }
     };
 
     // 兜底：github_proxy.url 若被清空或不是合法 http/https URL，自动恢复默认值
@@ -135,20 +156,42 @@ pub fn read_app_config_from_disk(app: &AppHandle) -> AppConfig {
             config.npm_registry = "https://registry.npmmirror.com/".to_string();
         }
         config.region_auto_configured = true;
-        let _ = write_app_config_to_disk(app, &config);
+        if !config_broken {
+            let _ = write_app_config_to_disk(app, &config);
+        }
     }
 
     config
 }
 
+/// 配置写入锁：串行化所有配置落盘，避免并发读改写互相覆盖
+static CONFIG_WRITE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 pub fn write_app_config_to_disk(app: &AppHandle, config: &AppConfig) -> Result<(), String> {
+    let _guard = CONFIG_WRITE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let config_path = get_config_path(app);
     if let Some(parent) = config_path.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("Failed to create config dir: {}", e))?;
     }
     let content = serde_json::to_string_pretty(config)
         .map_err(|e| format!("Failed to serialize config: {}", e))?;
-    fs::write(&config_path, content).map_err(|e| format!("Failed to write config file: {}", e))?;
+    // 先写临时文件再原子替换，避免写入中途崩溃导致配置被截断
+    let tmp_path = config_path.with_extension("json.tmp");
+    {
+        use std::io::Write;
+        let mut f = fs::File::create(&tmp_path)
+            .map_err(|e| format!("Failed to create temp config file: {}", e))?;
+        f.write_all(content.as_bytes())
+            .map_err(|e| format!("Failed to write temp config file: {}", e))?;
+        let _ = f.sync_all();
+    }
+    // 保留一份上一次的配置备份
+    if config_path.exists() {
+        let bak_path = config_path.with_extension("json.bak");
+        let _ = fs::copy(&config_path, &bak_path);
+    }
+    fs::rename(&tmp_path, &config_path)
+        .map_err(|e| format!("Failed to replace config file: {}", e))?;
     Ok(())
 }
 
@@ -165,13 +208,16 @@ fn clamp_window_position(
         return target;
     };
 
-    let mut clamped = target;
     let size =
         saved_size.unwrap_or_else(|| window.outer_size().unwrap_or(PhysicalSize::new(1200, 800)));
     let width = size.width as i32;
     let height = size.height as i32;
 
-    for monitor in monitors {
+    // 选择与目标位置重叠面积最大的显示器（无重叠时取中心距离最近的），只对它 clamp 一次
+    let mut best_idx: Option<usize> = None;
+    let mut best_overlap: i64 = -1;
+    let mut best_dist: i64 = i64::MAX;
+    for (idx, monitor) in monitors.iter().enumerate() {
         let area = monitor.position();
         let monitor_size = monitor.size();
         let mx = area.x;
@@ -179,22 +225,43 @@ fn clamp_window_position(
         let mw = monitor_size.width as i32;
         let mh = monitor_size.height as i32;
 
-        let max_x = mx + mw - width.max(0);
-        let max_y = my + mh - height.max(0);
+        let ix0 = target.x.max(mx);
+        let iy0 = target.y.max(my);
+        let ix1 = (target.x + width).min(mx + mw);
+        let iy1 = (target.y + height).min(my + mh);
+        let overlap = ((ix1 - ix0).max(0) as i64) * ((iy1 - iy0).max(0) as i64);
 
-        if target.x >= mx && target.x <= max_x && target.y >= my && target.y <= max_y {
-            return target;
+        let monitor_cx = mx + mw / 2;
+        let monitor_cy = my + mh / 2;
+        let win_cx = target.x + width / 2;
+        let win_cy = target.y + height / 2;
+        let dist = ((monitor_cx - win_cx) as i64).abs() + ((monitor_cy - win_cy) as i64).abs();
+
+        let better = overlap > best_overlap || (overlap == best_overlap && dist < best_dist);
+        if better {
+            best_overlap = overlap;
+            best_dist = dist;
+            best_idx = Some(idx);
         }
-
-        // Safe clamp: if max < min (window larger than monitor), use min
-        let safe_clamp = |val: i32, min: i32, max: i32| -> i32 {
-            if min > max { min } else { val.clamp(min, max) }
-        };
-        clamped.x = safe_clamp(clamped.x, mx, max_x);
-        clamped.y = safe_clamp(clamped.y, my, max_y);
     }
 
-    clamped
+    let Some(idx) = best_idx else {
+        return target;
+    };
+    let monitor = &monitors[idx];
+    let area = monitor.position();
+    let monitor_size = monitor.size();
+    let mx = area.x;
+    let my = area.y;
+    let mw = monitor_size.width as i32;
+    let mh = monitor_size.height as i32;
+
+    let max_x = mx + (mw - width).max(0);
+    let max_y = my + (mh - height).max(0);
+    let safe_clamp = |val: i32, min: i32, max: i32| -> i32 {
+        if min > max { min } else { val.clamp(min, max) }
+    };
+    PhysicalPosition::new(safe_clamp(target.x, mx, max_x), safe_clamp(target.y, my, max_y))
 }
 
 pub fn apply_saved_window_position(app: &AppHandle) {

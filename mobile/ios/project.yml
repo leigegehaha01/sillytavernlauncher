@@ -1,0 +1,58 @@
+name: TavernMobile
+options:
+  bundleIdPrefix: com.tavern.launcher
+  deploymentTarget:
+    iOS: "15.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+targets:
+  TavernMobile:
+    type: application
+    platform: iOS
+    sources:
+      - path: TavernMobile
+        excludes:
+          - "SillyTavern"
+          - "www"
+          - "Info.plist"
+          - "Resources/st_config.yaml"
+      - path: TavernMobile/www
+        type: folder
+        buildPhase: resources
+      - path: TavernMobile/SillyTavern
+        type: folder
+        buildPhase: resources
+      - path: TavernMobile/Resources/st_config.yaml
+        buildPhase: resources
+    dependencies:
+      - framework: NodeMobile.xcframework
+        embed: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.tavern.launcher.mobile
+        PRODUCT_NAME: TavernMobile
+        INFOPLIST_FILE: TavernMobile/Info.plist
+        SWIFT_OBJC_BRIDGING_HEADER: TavernMobile/TavernMobile-Bridging-Header.h
+        IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        MARKETING_VERSION: "3.0.0"
+        CURRENT_PROJECT_VERSION: "30000"
+        CODE_SIGN_STYLE: Automatic
+        ENABLE_BITCODE: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+
+schemes:
+  TavernMobile:
+    build:
+      targets:
+        TavernMobile: all
+    run:
+      config: Debug
+    profile:
+      config: Release
+    analyze:
+      config: Debug
+    archive:
+      config: Release

@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1" />
+  <meta name="theme-color" content="#120c08" />
+  <title>Tavern Deepseek · 酒馆启动器 移动版</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="bg-glow"></div>
+  <div class="snow" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <img class="brand-logo" src="logo.png" alt="Tavern Deepseek" />
+    <div class="brand-text">
+      <div class="brand-title">Tavern Deepseek</div>
+      <div class="brand-sub">酒馆启动器 · 移动版 <span class="ver">v3.0.0</span></div>
+    </div>
+    <span class="xmas-pill">🎄 圣诞特别版</span>
+  </header>
+
+  <main class="page">
+    <!-- 本地 SillyTavern -->
+    <section class="card local-card">
+      <div class="card-head">
+        <div class="card-icon">🍺</div>
+        <div class="card-title-wrap">
+          <h2>本地 SillyTavern</h2>
+          <p>手机本机运行 · 本地数据 / 插件 / 自备 API</p>
+        </div>
+        <span id="statusBadge" class="badge badge-idle">未启动</span>
+      </div>
+
+      <p class="muted small">
+        首次启动会把内置 SillyTavern 1.19.1 解压到手机应用私有目录（约 340MB，需等待 1–2 分钟）；之后启动通常只需几秒。
+        角色卡、世界书、正则、预设、插件和 API 配置都保存在手机本地。
+      </p>
+
+      <div id="progressWrap" class="progress-wrap hidden">
+        <div class="progress-label"><span id="progressText">准备中…</span><span id="progressPct">0%</span></div>
+        <div class="progress-bar"><div id="progressFill" class="progress-fill"></div></div>
+      </div>
+
+      <div id="statusMessage" class="status-message">点击下方按钮启动内置 SillyTavern。</div>
+
+      <div class="btn-row">
+        <button id="btnStart" class="btn btn-primary btn-main">
+          <span class="btn-ico">▶</span><span id="btnStartText">启动本地 SillyTavern</span>
+        </button>
+      </div>
+      <div class="btn-row two">
+        <button id="btnOpenBrowser" class="btn btn-gold" disabled>
+          🌐 在浏览器打开 SillyTavern
+        </button>
+      </div>
+      <div class="btn-row two">
+        <button id="btnOpenInApp" class="btn btn-ghost" disabled>
+          📱 应用内打开
+        </button>
+        <button id="btnRefresh" class="btn btn-ghost">↻ 刷新状态</button>
+      </div>
+
+      <details class="details">
+        <summary>高级信息 / 日志</summary>
+        <div class="kv">
+          <span>本地地址</span><code id="localUrl">http://127.0.0.1:11451/</code>
+        </div>
+        <div class="kv">
+          <span>数据目录</span><code id="dataDir">-</code>
+        </div>
+        <div class="kv">
+          <span>运行状态</span><code id="runInfo">-</code>
+        </div>
+        <pre id="logBox" class="log-box">暂无日志</pre>
+      </details>
+    </section>
+
+    <!-- 在线像素酒馆 -->
+    <section class="card online-card">
+      <div class="online-glow"></div>
+      <div class="card-head">
+        <div class="card-icon">✨</div>
+        <div class="card-title-wrap">
+          <h2>像素酒馆（在线）</h2>
+          <p>推荐使用 · 功能与本地版一致</p>
+        </div>
+        <span class="badge badge-rec">推荐</span>
+      </div>
+      <p class="muted small">
+        不想等待本地启动？直接进入在线像素酒馆：注册登录就能聊天，角色卡集市、世界书、正则、预设、酒馆专属大模型、TTS 和生图功能都在。
+        手机浏览器也可以直接访问 <code>chat.xstavern.com</code>。
+      </p>
+      <div class="btn-row">
+        <button id="btnPixelTavern" class="btn btn-pixeltavern">
+          🎆 进入像素酒馆（在线）
+        </button>
+      </div>
+      <div class="btn-row two">
+        <button id="btnPixelBrowser" class="btn btn-ghost">🌐 外部浏览器打开</button>
+        <button id="btnPixelNewPage" class="btn btn-ghost">🗔 打开新页面</button>
+      </div>
+    </section>
+
+    <!-- API 快速配置 -->
+    <section class="card api-card">
+      <div class="card-head">
+        <div class="card-icon">🔑</div>
+        <div class="card-title-wrap">
+          <h2>API 快速配置</h2>
+          <p>自备 API · 写入本地 SillyTavern</p>
+        </div>
+      </div>
+      <p class="muted small">
+        也可以启动后在 SillyTavern 设置页里配置 API。这里可一键写入聊天 API（上下文 1M / 最大回复 2w），支持自己的 OpenAI 兼容接口，或酒馆专属大模型 API。
+      </p>
+      <label class="field">
+        <span>API 地址（Base URL）</span>
+        <input id="apiBase" type="url" value="https://deepseektavern.com/v1" autocomplete="off" spellcheck="false" />
+      </label>
+      <label class="field">
+        <span>API Key</span>
+        <input id="apiKey" type="password" placeholder="sk-..." autocomplete="off" spellcheck="false" />
+      </label>
+      <label class="field">
+        <span>聊天模型</span>
+        <input id="apiModel" type="text" value="deepseek-tavern-v2-pro-ooc" list="modelList" autocomplete="off" spellcheck="false" />
+        <datalist id="modelList">
+          <option value="deepseek-tavern-v2-pro-ooc"></option>
+          <option value="deepseek-tavern-v2-pro"></option>
+          <option value="deepseek-tavern-v2-pro-low"></option>
+          <option value="deepseek-tavern-v2-pro-xhigh"></option>
+        </datalist>
+      </label>
+      <div class="btn-row two">
+        <button id="btnSaveApi" class="btn btn-gold">💾 写入 SillyTavern</button>
+        <button id="btnGetKey" class="btn btn-ghost">🔗 打开像素酒馆获取密钥</button>
+      </div>
+      <div id="apiMsg" class="status-message">首次使用可到像素酒馆注册登录，在令牌管理中创建 / 复制 API Key。</div>
+    </section>
+
+    <!-- 帮助 -->
+    <section class="card tips-card">
+      <details class="details" open>
+        <summary>使用说明</summary>
+        <ul class="tips">
+          <li>点击「启动本地 SillyTavern」后，应用会以前台服务方式保持本地服务运行；通知栏会显示一条运行通知。</li>
+          <li>启动完成后点击「在浏览器打开 SillyTavern」，会跳转到系统浏览器打开 <code>127.0.0.1:11451</code>，也可以「应用内打开」。</li>
+          <li>可在 SillyTavern 的扩展 / 插件页面管理插件，数据与插件都在本机应用私有目录，不上传云端。</li>
+          <li>如果浏览器打开后提示登录，请先在 SillyTavern 登录页创建默认用户账号。</li>
+          <li>在线像素酒馆：点击即进入服务器，功能与本地版一致，注册登录即可用。</li>
+          <li>退出应用或从最近任务划掉应用后，本地 SillyTavern 会停止运行，需要重新启动。</li>
+        </ul>
+      </details>
+    </section>
+
+    <div class="footer-actions">
+      <button id="btnExit" class="btn btn-danger-ghost">退出应用</button>
+    </div>
+    <div class="footer-note">Tavern Deepseek · 酒馆启动器 移动版 v3.0.0 · 🎄 圣诞特别版</div>
+  </main>
+
+  <div id="toast" class="toast"></div>
+  <script src="app.js"></script>
+</body>
+</html>

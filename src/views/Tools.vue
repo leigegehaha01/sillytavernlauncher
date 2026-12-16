@@ -48,7 +48,7 @@
 
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
-import { Wrench, ExternalLink, Zap } from 'lucide-vue-next'
+import { ExternalLink, Zap } from 'lucide-vue-next'
 import { openUrl as open } from '@tauri-apps/plugin-opener'
 // import { useI18n } from 'vue-i18n'; // 暂未使用
 import config from '../lib/config'

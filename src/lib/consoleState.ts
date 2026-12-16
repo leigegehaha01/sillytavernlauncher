@@ -33,15 +33,27 @@ function getRequiredNodeMajor(tavernVersion: string | null): number {
  * 检查当前 Node.js 版本是否满足酒馆版本要求
  * 返回 { ok, requiredMajor, currentMajor }
  */
-function checkNodeCompatibility(): {
+async function checkNodeCompatibility(): Promise<{
   ok: boolean
   requiredMajor: number
   currentMajor: number | null
-} {
+}> {
   try {
-    // 读取 Node 信息
-    const nodeCache = localStorage.getItem('app_settings_node_cache')
-    const nodeInfo = nodeCache ? JSON.parse(nodeCache) : null
+    // 实时检查 Node 信息（不依赖 Settings 页写入的缓存，避免全新安装时误判为未安装）
+    let nodeInfo: { version?: string | null; source?: string } | null = null
+    try {
+      const res = await invoke<{ version?: string; source?: string; path?: string }>('check_nodejs')
+      if (res) {
+        nodeInfo = res
+        localStorage.setItem('app_settings_node_cache', JSON.stringify(res))
+      }
+    } catch (invokeErr) {
+      console.warn('实时检测 Node 失败，回退本地缓存:', invokeErr)
+    }
+    if (!nodeInfo) {
+      const nodeCache = localStorage.getItem('app_settings_node_cache')
+      nodeInfo = nodeCache ? JSON.parse(nodeCache) : null
+    }
     const nodeVersion: string | null = nodeInfo?.version || null
     const nodeSource: string = nodeInfo?.source || 'none'
 
@@ -64,8 +76,6 @@ function checkNodeCompatibility(): {
 
     if (currentMajor === null) return { ok: false, requiredMajor, currentMajor: null }
 
-    // 系统 Node 不满足要求时，视为不可用（将使用内置 Node）
-    // 如果是内置 Node（local），也要检查版本
     return { ok: currentMajor >= requiredMajor, requiredMajor, currentMajor }
   } catch (e) {
     console.error('检查 Node 版本兼容性失败:', e)
@@ -118,11 +128,12 @@ export function clearLogs() {
   consoleLogs.splice(0, consoleLogs.length)
 }
 
-export async function startProcess() {
-  if (consoleStatus.value === 1 || consoleStatus.value === 2) return
+/** 尝试启动酒馆进程。返回 true 表示确实发起了启动；false 表示因前置条件不足/已在运行被跳过。 */
+export async function startProcess(): Promise<boolean> {
+  if (consoleStatus.value === 1 || consoleStatus.value === 2) return false
 
   // 检查 Node.js 版本是否满足当前酒馆版本要求
-  const { ok, requiredMajor, currentMajor } = checkNodeCompatibility()
+  const { ok, requiredMajor, currentMajor } = await checkNodeCompatibility()
   if (!ok) {
     const msg = i18n.global.t('console.nodeVersionInsufficient', {
       required: `v${requiredMajor}`,
@@ -135,7 +146,7 @@ export async function startProcess() {
         _router!.push('/settings?action=install_node')
       }, 800)
     }
-    return
+    return false
   }
 
   // 从 config 缓存读取当前启动模式
@@ -168,6 +179,7 @@ export async function startProcess() {
     addLog('error', i18n.global.t('console.startError', { error }))
     toast.error(i18n.global.t('console.startError', { error }))
   }
+  return true
 }
 
 export async function stopProcess() {
