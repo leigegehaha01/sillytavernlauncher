@@ -1,10 +1,10 @@
 <div align="center">
 
-<img src="assets/logo.png" alt="Tavern Deepseek" width="112" />
+<img src="assets/logo.png" alt="酒馆一键启动器 Tavern Launcher" width="112" />
 
-# Tavern Deepseek · 酒馆启动器
+# 酒馆一键启动器 Tavern Launcher
 
-**专为 SillyTavern 打造的跨平台桌面 / 移动客户端，深度集成像素酒馆生态**
+**专为 SillyTavern 打造的跨平台桌面 / 移动客户端：内置 SillyTavern 1.19.1，一键启动 · 深度集成像素酒馆生态 · 支持手机本机运行 SillyTavern（无需 Termux）**
 
 一键启动 **内置 SillyTavern 1.19.1**，自动配置酒馆专属大模型、TTS、生图与主题皮肤；内置角色卡集市、常用插件一键安装、多 API 供应商管理与版本管理。
 
@@ -13,13 +13,15 @@
 [![License](https://img.shields.io/badge/license-MIT-blue?style=for-the-badge)](LICENSE)
 [![Website](https://img.shields.io/badge/官网-launch.deepseektavern.com-c0392b?style=for-the-badge)](https://launch.deepseektavern.com/)
 
-[官网](https://launch.deepseektavern.com/) · [功能详解](https://launch.deepseektavern.com/features.html) · [像素酒馆专题](https://launch.deepseektavern.com/pixel-tavern.html) · [更新历史](https://launch.deepseektavern.com/changelog.html) · [下载页](https://launch.deepseektavern.com/download.html)
+[官网](https://launch.deepseektavern.com/) · [功能详解](https://launch.deepseektavern.com/features.html) · [手机版（免 Termux）](https://launch.deepseektavern.com/mobile.html) · [像素酒馆专题](https://launch.deepseektavern.com/pixel-tavern.html) · [酒馆专属大模型](https://launch.deepseektavern.com/deepseek-tavern.html) · [酒馆中文 Wiki](https://launch.deepseektavern.com/wiki.html) · [更新历史](https://launch.deepseektavern.com/changelog.html) · [下载页](https://launch.deepseektavern.com/download.html)
 
 </div>
 
 ![圣诞特别版开屏动画](assets/screenshots/splash.png)
 
 > 🎄 **v3.0.0 · 圣诞特别版**：开屏动画「酒馆启动器 × 联合像素酒馆」、全站飘雪与圣诞装饰，同时带来像素酒馆全链路集成、全平台覆盖与移动端。
+>
+> 📱 **手机版亮点**：Android 安装 APK 即可在手机本机直接运行 SillyTavern 1.19.1，**无需 Termux、无需命令行、无需配置 Node.js / Git**；首页同时提供在线像素酒馆一键直达。
 
 ---
 
@@ -28,6 +30,8 @@
 - [下载安装](#-下载安装)
 - [核心特性一览](#-核心特性一览)
 - [界面预览](#-界面预览)
+- [手机版：免 Termux 手机本机运行 SillyTavern](#-手机版免-termux-手机本机运行-sillytavern)
+- [酒馆专属大模型与酒馆中文 Wiki](#-酒馆专属大模型与酒馆中文-wiki)
 - [功能详解](#-功能详解)
   - [1. 一键启动与内置 SillyTavern](#1-一键启动与内置-sillytavern)
   - [2. 像素酒馆深度集成](#2-像素酒馆深度集成)
@@ -50,7 +54,7 @@
 
 ## 📥 下载安装
 
-> 所有版本均发布在 [GitHub Releases](https://github.com/leigegehaha01/sillytavernlauncher/releases/latest)。国内访问不便可使用 `https://ghfast.top/` 前缀加速下载链接。
+> 所有版本均发布在 [GitHub Releases](https://github.com/leigegehaha01/sillytavernlauncher/releases/latest)；官网 [下载页](https://launch.deepseektavern.com/download.html) 提供「高速国内」与「GitHub 国外下载」并实时统计各客户端下载次数。Android APK / AAB 与 iOS IPA 同步托管在 xstavern.com 服务器（`https://xstavern.com/downloads/launcher/v3.0.0/`），避免 COS 默认域名禁止 APK/IPA 分发导致的下载问题。
 
 | 平台 | 架构 | 文件 | 说明 |
 |---|---|---|---|
@@ -197,9 +201,16 @@
 - **教程**：聚合官方文档、模型配置、API 密钥、TTS、酒馆卡蒸馏、Wiki 等教程入口。
 - **酒馆专属大模型**：余额 / 充值 / 令牌 / API Key 获取入口。
 
-### 10. 移动端 Android / iOS
+### 9.5 酒馆专属大模型与酒馆中文 Wiki
 
-- **Android**：原生 Java + WebView + JNI 嵌入 **nodejs-mobile 18.20.4**；内置 SillyTavern 1.19.1 资源；前台服务保持运行；支持本地数据 / 插件 / 自备 API；支持在浏览器或应用内打开本地 `127.0.0.1:11451`。
+- **酒馆专属大模型（Tavern Deepseek）**：[deepseektavern.com](https://deepseektavern.com/) 为酒馆创作而生——DeepSeek Tavern V2 系列（low / pro / xhigh / OOC）与 GLM Tavern Pro V2（Beta）酒馆专属微调模型，同时汇聚 Claude Sonnet 5.5、GPT-6.1 sol / luna、Gemini 3 Pro / 3.1 Pro / 3.7 Flash 等全球顶尖创作模型；OpenAI 兼容接口，一个 API Key 全场景通用。
+- **酒馆中文 Wiki**：[sillytaverncn.com](https://sillytaverncn.com/) 是 SillyTavern 中文文档与教程站，覆盖安装指南、快速开始、角色卡、世界书、预设、正则、API 接入、TTS、扩展插件、AI 跑团与像素酒馆玩法。官网新增 [酒馆大模型专题页](https://launch.deepseektavern.com/deepseek-tavern.html) 与 [酒馆 Wiki 导航页](https://launch.deepseektavern.com/wiki.html)。
+
+### 10. 手机版：免 Termux 手机本机运行 SillyTavern
+
+- **不需要 Termux**：Node.js 运行时 + SillyTavern 1.19.1 + 全部依赖已打包进 App，安装后点一下即可在手机本机启动，无需命令行、无需手动配置 Node / Git。
+- **Android**：原生 Java + WebView + JNI 嵌入 **nodejs-mobile 18.20.4**；内置 SillyTavern 1.19.1 资源；前台服务保持运行；支持本地数据 / 插件 / 自备 API；支持在浏览器或应用内打开本地 `127.0.0.1:11451`；API 快速配置一键写入 settings / secrets / 预设。
+- **在线像素酒馆**：首页一键进入 [xstavern.com](https://xstavern.com/)（在线像素酒馆）或外部浏览器打开，功能与桌面端一致。
 - **iOS**：Swift + WKWebView + NodeMobile.xcframework，同一套移动端 UI 与本地 ST 运行逻辑；需 Xcode 构建签名（详见 [mobile/README.md](mobile/README.md)）。
 - 移动端推荐在线像素酒馆：点击「进入像素酒馆（在线）」直接打开新页面使用，功能与桌面一致。
 
@@ -331,8 +342,8 @@ open TavernMobile.xcodeproj
 
 <div align="center">
 
-**Tavern Deepseek · 酒馆启动器** · Made with ❤️ by 磊哥哥
+**酒馆一键启动器 Tavern Launcher** · Made with ❤️ by 磊哥哥
 
-[⬆ 回到顶部](#tavern-deepseek--酒馆启动器)
+[⬆ 回到顶部](#酒馆一键启动器-tavern-launcher)
 
 </div>
