@@ -1,4 +1,4 @@
-# Tavern Deepseek 酒馆启动器 · 移动版 (Android / iOS)
+# 酒馆一键启动器 Tavern Launcher · 移动版 (Android / iOS)
 
 移动端与桌面版共享像素酒馆账号体系与内置 SillyTavern 1.19.1，核心能力：
 
@@ -24,13 +24,24 @@ cd mobile/android
 - 首次启动自动解压资源（约 340MB）并启动 Node；前台服务保持后台运行，通知栏显示状态。
 
 ## iOS 构建
-需要 macOS + **Xcode**（本机当前只有 CLT，未执行 iOS 编译）：
+### 方式 A：Xcode 工程（推荐有 Xcode 的 Mac）
 ```bash
 cd mobile/ios
-./generate-project.sh   # 需要 brew install xcodegen（或已有 xcodegen）
+./generate-project.sh   # 需要 xcodegen
 open TavernMobile.xcodeproj
 ```
 选择签名 Team 后连接真机/模拟器运行。NodeMobile.xcframework 已就位，资源已同步。
+
+### 方式 B：无 Xcode 本地交叉编译（CLT + iPhoneOS SDK）
+本机只有 Command Line Tools，没有安装 Xcode。`ios/objc-fallback/` 提供了与 Swift 版功能等价的 ObjC++ 实现与构建脚本，可用 Apple CLT clang + theos/sdks 的 `iPhoneOS16.5.sdk` + NodeMobile.xcframework 直接编译 arm64 iOS arm64 可执行文件并打包 IPA：
+```bash
+cd mobile/ios/objc-fallback
+SDK=/path/to/iPhoneOS16.5.sdk ./build-ipa.sh
+```
+脚本会编译源码、嵌入 `NodeMobile.framework`、内置 `www` / `SillyTavern` / `st_config.yaml`、生成 Info.plist 与图标，ad-hoc 签名并输出 `build/Tavern-Deepseek-3.0.0-ios-unsigned.ipa`。
+- 已编译产物：`release/3.0.0/Tavern-Deepseek-3.0.0-ios-unsigned.ipa`（约 150MB，arm64，ad-hoc 签名，未使用 Apple 开发者证书签名；需用 AltStore / Sideloadly / 开发者证书重签后安装）。
+- 高速下载镜像：`https://xstavern.com/downloads/launcher/v3.0.0/Tavern-Deepseek-3.0.0-ios-unsigned.ipa`。
+
 iOS 限制：切到外部 Safari 后 App 会被挂起，本地 ST 服务停止；因此本地模式使用「应用内打开」（WKWebView 与 Node 在同一 App 前台运行）。App Store 审核与 400MB 体积建议先用 TestFlight 验证。
 
 ## 移动端对 SillyTavern 的兼容补丁（已打入资源）
@@ -43,3 +54,4 @@ nodejs-mobile 的 Node 18.20.4 编译时未启用 ICU，因此修复了以下 Un
 ## 发布产物（3.0.0）
 - `release/3.0.0/Tavern-Deepseek-3.0.0-android-arm64.apk`（145MB，测试签名）
 - `release/3.0.0/Tavern-Deepseek-3.0.0-android-arm64.aab`（159MB，测试签名）
+- `release/3.0.0/Tavern-Deepseek-3.0.0-ios-unsigned.ipa`（约 150MB，arm64，ad-hoc 签名，未签名 IPA）
