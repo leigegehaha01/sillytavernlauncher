@@ -74,5 +74,6 @@
     "vite": "^6.0.3",
     "vue-eslint-parser": "^10.4.0",
     "vue-tsc": "^3.2.6"
-  }
+  },
+  "license": "AGPL-3.0-or-later"
 }

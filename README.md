@@ -10,7 +10,7 @@
 
 [![Version](https://img.shields.io/badge/version-3.1.1-e5b65b?style=for-the-badge)](https://github.com/leigegehaha01/sillytavernlauncher/releases)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Android%20%7C%20iOS-1e7a46?style=for-the-badge)](#-下载安装)
-[![License](https://img.shields.io/badge/license-MIT-blue?style=for-the-badge)](LICENSE)
+[![License](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue?style=for-the-badge)](LICENSE)
 [![Website](https://img.shields.io/badge/官网-launch.deepseektavern.com-c0392b?style=for-the-badge)](https://launch.deepseektavern.com/)
 
 [官网](https://launch.deepseektavern.com/) · [功能详解](https://launch.deepseektavern.com/features.html) · [手机版（免 Termux）](https://launch.deepseektavern.com/mobile.html) · [像素酒馆专题](https://launch.deepseektavern.com/pixel-tavern.html) · [酒馆专属大模型](https://launch.deepseektavern.com/deepseek-tavern.html) · [酒馆中文 Wiki](https://launch.deepseektavern.com/wiki.html) · [更新历史](https://launch.deepseektavern.com/changelog.html) · [下载页](https://launch.deepseektavern.com/download.html) · [手机历史版本](https://launch.deepseektavern.com/mobile-history.html)
@@ -388,7 +388,8 @@ open TavernMobile.xcodeproj
 
 - 基于 [al01cn/sillyTavern-launcher](https://github.com/al01cn/sillytavern-launcher) 重写与扩展，感谢原作者。
 - 感谢 [SillyTavern](https://github.com/SillyTavern/SillyTavern)、[nodejs-mobile](https://github.com/nodejs-mobile/nodejs-mobile) 及所有插件作者。
-- 采用 [MIT License](LICENSE) 开源。
+- 采用 [GNU AGPLv3（AGPL-3.0-or-later）](LICENSE) 开源（自 v3.1.1 起）；原始项目的 MIT 许可声明保留在 [LICENSE-MIT](LICENSE-MIT)，补充说明见 [NOTICE](NOTICE)。
+- 网络使用说明：依据 AGPLv3，若你修改本程序并通过网络向用户提供服务，需要按 AGPLv3 向用户提供对应的完整源代码。
 
 <div align="center">
 

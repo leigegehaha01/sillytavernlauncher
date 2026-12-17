@@ -50,7 +50,7 @@
     },
     "copyright": "Tavern Deepseek by 磊哥哥 | Fork from SillyTavern Launcher by AL01.CN",
     "publisher": "磊哥哥",
-    "license": "MIT",
+    "license": "AGPL-3.0-or-later",
     "active": true,
     "createUpdaterArtifacts": false,
     "targets": [
