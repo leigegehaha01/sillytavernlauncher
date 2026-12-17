@@ -40,7 +40,7 @@ SDK=/path/to/iPhoneOS16.5.sdk ./build-ipa.sh
 ```
 脚本会编译源码、嵌入 `NodeMobile.framework`、内置 `www` / `SillyTavern` / `st_config.yaml`、生成 Info.plist 与图标，ad-hoc 签名并输出 `build/Tavern-Deepseek-3.0.0-ios-unsigned.ipa`。
 - 已编译产物：`release/3.0.0/Tavern-Deepseek-3.0.0-ios-unsigned.ipa`（约 150MB，arm64，ad-hoc 签名，未使用 Apple 开发者证书签名；需用 AltStore / Sideloadly / 开发者证书重签后安装）。
-- 高速下载镜像：`https://xstavern.com/downloads/launcher/v3.0.0/Tavern-Deepseek-3.0.0-ios-unsigned.ipa`。
+- 高速下载镜像：`https://github.com/leigegehaha01/sillytavernlauncher/releases
 
 iOS 限制：切到外部 Safari 后 App 会被挂起，本地 ST 服务停止；因此本地模式使用「应用内打开」（WKWebView 与 Node 在同一 App 前台运行）。App Store 审核与 400MB 体积建议先用 TestFlight 验证。
 

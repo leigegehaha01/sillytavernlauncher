@@ -54,7 +54,7 @@
 
 ## 📥 下载安装
 
-> 所有版本均发布在 [GitHub Releases](https://github.com/leigegehaha01/sillytavernlauncher/releases/latest)；官网 [下载页](https://launch.deepseektavern.com/download.html) 提供「高速国内」与「GitHub 国外下载」并实时统计各客户端下载次数。Android APK / AAB 与 iOS IPA 同步托管在 xstavern.com 服务器（`https://xstavern.com/downloads/launcher/v3.0.0/`），避免 COS 默认域名禁止 APK/IPA 分发导致的下载问题。
+> 所有版本均发布在 [GitHub Releases](https://github.com/leigegehaha01/sillytavernlauncher/releases/latest)；官网 [下载页](https://launch.deepseektavern.com/download.html) 提供「高速国内」与「GitHub 国外下载」并实时统计各客户端下载次数。全部安装包同步托管在高速下载服务器（`https://github.com/leigegehaha01/sillytavernlauncher/releases
 
 | 平台 | 架构 | 文件 | 说明 |
 |---|---|---|---|
