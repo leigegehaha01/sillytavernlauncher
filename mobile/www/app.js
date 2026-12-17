@@ -102,7 +102,8 @@
       metaLoadedFor: '', loading: false, detail: null, lastImport: null
     },
     tavernModels: [],
-    versions: { activeVersion: '1.19.1', list: [], importing: false, pendingDelete: '', deleteTimer: null }
+    versions: { activeVersion: '1.19.1', list: [], importing: false, pendingDelete: '', deleteTimer: null },
+    resources: { subtab: 'my', data: null, plugins: [], loading: false, pluginLoading: false, pendingRemove: '', removeTimer: null, pendingUnimport: null }
   }
 
   // ───────────────────────── Tabs ─────────────────────────
@@ -121,6 +122,7 @@
       refreshSession()
     }
     if (tab === 'versions' && state.isAndroidUi) loadVersions()
+    if (tab === 'resources' && state.isAndroidUi) loadResources()
     if (tab === 'launch') refreshStatus()
   }
 
@@ -272,6 +274,8 @@
       $('iosApiFallback').classList.remove('hidden')
       $('iosVersionNotice').classList.remove('hidden')
       $('versionApp').classList.add('hidden')
+      $('iosResourcesNotice').classList.remove('hidden')
+      $('resourcesApp').classList.add('hidden')
     } else {
       state.isAndroidUi = isAndroid || platform === 'android'
     }
@@ -682,8 +686,10 @@
 
   function renderMarket() {
     const m = state.market
+    const importedOnly = !!m.importedOnly
     const q = ($('marketSearch').value || '').trim().toLowerCase()
-    const cards = m.cards.filter(c => {
+    const source = importedOnly ? (m.importedCards || []) : m.cards
+    const cards = source.filter(c => {
       if (!q) return true
       return (c.name || '').toLowerCase().includes(q) || (c.author || '').toLowerCase().includes(q) ||
         (c.description || '').toLowerCase().includes(q) ||
@@ -694,12 +700,20 @@
     if (!cards.length) {
       grid.innerHTML = ''
       status.className = 'status-message'
-      status.textContent = q ? '当前页没有匹配「' + q + '」的角色卡，可尝试清空搜索或翻页。' : '没有找到角色卡'
+      if (importedOnly) {
+        status.textContent = (m.importedCards || []).length ? '已导入角色卡中没有匹配搜索条件的卡片。' : '还没有已导入的角色卡。取消勾选「已导入」回到集市浏览并导入角色卡。'
+      } else {
+        status.textContent = q ? '当前页没有匹配「' + q + '」的角色卡，可尝试清空搜索或翻页。' : '没有找到角色卡'
+      }
     } else {
       status.className = 'status-message ok'
-      status.textContent = `共 ${fmt(m.total)} 张${m.origin === 'public' ? '公开' : '原创'}角色卡 · 第 ${m.page} / ${m.totalPages} 页` + (q ? ` · 当前页筛选 ${cards.length} 张` : '')
+      if (importedOnly) {
+        status.textContent = `已导入角色卡 ${cards.length} 张` + (q ? `（搜索匹配 ${cards.length} 张）` : '') + ' · 点击卡片查看，或直接取消导入'
+      } else {
+        status.textContent = `共 ${fmt(m.total)} 张${m.origin === 'public' ? '公开' : '原创'}角色卡 · 第 ${m.page} / ${m.totalPages} 页` + (q ? ` · 当前页筛选 ${cards.length} 张` : '')
+      }
       grid.innerHTML = cards.map(c => {
-        const imported = isCardImported(c)
+        const imported = importedOnly || isCardImported(c)
         const blur = c.nsfw && !m.nsfw
         const tags = (c.tags || []).slice(0, 3).map(t => `<span>${esc(t)}</span>`).join('')
         const cover = state.coverCache.get(c.preview_url) || ''
@@ -715,14 +729,21 @@
             <p class="m-author">${esc(c.author || '匿名')} · ↓ ${fmt(c.download_count || 0)}</p>
             <div class="m-tags">${tags}</div>
             <p class="m-desc">${esc(c.description || '')}</p>
+            ${importedOnly ? `<button class="m-quick-cancel" data-quick-cancel="${esc(c.slug)}">取消导入</button>` : ''}
           </div>
         </article>`
       }).join('')
       loadCovers()
     }
-    $('marketPageInfo').textContent = `第 ${m.page} / ${m.totalPages} 页`
-    $('marketPrev').disabled = m.page <= 1
-    $('marketNext').disabled = m.page >= m.totalPages
+    if (importedOnly) {
+      $('marketPageInfo').textContent = '已导入筛选'
+      $('marketPrev').disabled = true
+      $('marketNext').disabled = true
+    } else {
+      $('marketPageInfo').textContent = `第 ${m.page} / ${m.totalPages} 页`
+      $('marketPrev').disabled = m.page <= 1
+      $('marketNext').disabled = m.page >= m.totalPages
+    }
     bindCoverClicks(grid)
   }
 
@@ -734,10 +755,18 @@
     if (coverBound) return
     coverBound = true
     grid.addEventListener('click', e => {
+      const cancelBtn = e.target.closest('[data-quick-cancel]')
+      if (cancelBtn) {
+        e.stopPropagation()
+        const slug = cancelBtn.getAttribute('data-quick-cancel')
+        const card = (state.market.importedCards || []).find(c => c.slug === slug)
+        if (card) promptUnimport(card.slug, card.name || card.slug, 'market')
+        return
+      }
       const item = e.target.closest('.m-card-item')
       if (!item) return
       const slug = item.getAttribute('data-slug')
-      const card = state.market.cards.find(c => c.slug === slug)
+      const card = (state.market.importedOnly ? (state.market.importedCards || []) : state.market.cards).find(c => c.slug === slug) || (state.market.cards.find(c => c.slug === slug))
       if (card) openCardDetail(card)
     })
   }
@@ -865,7 +894,7 @@
     const imp = $('detailImportBtn')
     if (imp) imp.onclick = () => doMarketImport()
     const uni = $('detailUnimportBtn')
-    if (uni) uni.onclick = () => doMarketUnimport()
+    if (uni) uni.onclick = () => promptUnimport(d.card.slug, d.card.name || d.card.slug, 'detail')
     const full = $('detailFullBtn')
     if (full) full.onclick = () => openFullIntro()
     const dl = $('detailDownloadBtn')
@@ -902,7 +931,9 @@
       d.imported = true
       renderDetail()
       // refresh list badge
-      renderMarket()
+      if (state.market.importedOnly) await loadImportedMarketCards()
+      else renderMarket()
+      if (state.resources.data) loadResources(true)
       toast('已导入角色卡：' + (res.cardName || d.card.name))
     } else {
       const err = (res && res.error) || '导入失败'
@@ -1169,11 +1200,268 @@
     }
   }
 
+  // ───────────────────────── My Resources ─────────────────────────
+  function syncResourceSegUi() {
+    $$('#resourceSeg .seg-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-rseg') === state.resources.subtab))
+    $('resourcePaneMy').classList.toggle('hidden', state.resources.subtab !== 'my')
+    $('resourcePanePlugins').classList.toggle('hidden', state.resources.subtab !== 'plugins')
+  }
+
+  function setResourceSubtab(sub) {
+    state.resources.subtab = sub === 'plugins' ? 'plugins' : 'my'
+    syncResourceSegUi()
+    if (!state.isAndroidUi) return
+    if (state.resources.subtab === 'plugins') loadPlugins()
+    else loadResources()
+  }
+
+  async function loadResources(silent) {
+    if (!state.isAndroidUi) return
+    if (state.resources.subtab === 'plugins') { loadPlugins(); return }
+    if (!silent) setMsg($('resourcesStatus'), '<span class="spinner"></span>正在读取本地 SillyTavern 资源…')
+    const res = await callNative('ptMyResources', {})
+    if (!res || res.ok === false) {
+      setMsg($('resourcesStatus'), esc((res && res.error) || '读取资源失败'), 'error')
+      return
+    }
+    state.resources.data = res
+    renderMyResources()
+    const cardN = (res.cards || []).length, wN = (res.worldbooks || []).length, rN = (res.regexes || []).length, pN = (res.presets || []).length
+    setMsg($('resourcesStatus'), `本地 SillyTavern：角色卡 ${cardN} · 世界书 ${wN} · 正则 ${rN} · 预设 ${pN}` + (res.stDataReady ? '' : '（SillyTavern 尚未初始化，请先启动一次）'), res.stDataReady ? 'ok' : '')
+  }
+
+  function renderMyResources() {
+    const d = state.resources.data || {}
+    const cards = d.cards || []
+    const worlds = d.worldbooks || []
+    const regexes = d.regexes || []
+    const presets = d.presets || []
+    $('resCardsCount').textContent = cards.length
+    $('resWorldCount').textContent = worlds.length
+    $('resRegexCount').textContent = regexes.length
+    $('resPresetCount').textContent = presets.length
+
+    $('resCardsList').innerHTML = cards.length ? cards.map(r => {
+      const tags = []
+      if (r.worldExists || r.worldName) tags.push(`<span class="res-tag ${r.worldExists ? 'managed' : 'off'}">📖 ${r.worldExists ? '世界书：' + esc(r.worldName || '') : '世界书缺失'}</span>`)
+      if (r.regexCount > 0) tags.push(`<span class="res-tag managed">🧩 正则 ${r.regexCount} 条</span>`)
+      if (r.presetExists || r.presetName) tags.push(`<span class="res-tag ${r.presetExists ? 'managed' : 'off'}">🎛️ ${r.presetExists ? '预设：' + esc(r.presetName || '') : '预设缺失'}</span>`)
+      if (!r.cardExists) tags.push('<span class="res-tag off">角色卡文件缺失</span>')
+      const ts = Number(r.importedAt) || 0
+      const timeText = ts > 0 ? new Date(ts * 1000).toLocaleString('zh-CN', { hour12: false }) : '-'
+      return `<div class="res-item">
+        <div class="res-item-top">
+          <div class="res-item-name">🃏 ${esc(r.cardName || r.slug)}</div>
+          <button class="btn btn-danger-ghost btn-xs" data-res-unimport="${esc(r.slug)}" data-card-name="${esc(r.cardName || '')}">取消导入</button>
+        </div>
+        <div class="res-item-meta">导入时间：${esc(timeText)} · 文件：${esc(r.cardPath || '-')}</div>
+        <div class="res-tags">${tags.join('')}</div>
+      </div>`
+    }).join('') : '<div class="res-empty">还没有通过集市导入的角色卡。去「角色卡集市」导入一张角色卡后，会连同世界书、正则和预设一起显示在这里。</div>'
+
+    $('resWorldList').innerHTML = worlds.length ? worlds.map(w => `<div class="res-item">
+      <div class="res-item-name">📖 ${esc(w.name || '')}</div>
+      <div class="res-item-meta">${Math.max(1, Math.round((Number(w.size) || 0) / 1024))} KB · ${esc(w.path || '')}</div>
+      <div class="res-tags">${w.managed ? '<span class="res-tag managed">随角色卡导入</span>' : '<span class="res-tag">SillyTavern 本地世界书</span>'}</div>
+    </div>`).join('') : '<div class="res-empty">暂无世界书文件（worlds 目录为空）。</div>'
+
+    $('resRegexList').innerHTML = regexes.length ? regexes.map(r => `<div class="res-item">
+      <div class="res-item-name">🧩 ${esc(r.scriptName || r.id || '未命名正则')}</div>
+      <div class="res-item-meta">ID：${esc(r.id || '-')}${r.disabled ? ' · 已禁用' : ''}</div>
+      ${r.findRegex ? `<div class="res-preview">${esc(String(r.findRegex).slice(0, 140))}</div>` : ''}
+    </div>`).join('') : '<div class="res-empty">暂无正则脚本。导入带正则的角色卡后会自动出现在这里。</div>'
+
+    $('resPresetList').innerHTML = presets.length ? presets.map(p => `<div class="res-item">
+      <div class="res-item-name">🎛️ ${esc(p.name || p.file || '')}</div>
+      <div class="res-item-meta">${Math.max(1, Math.round((Number(p.size) || 0) / 1024))} KB · ${esc(p.file || '')}</div>
+    </div>`).join('') : '<div class="res-empty">暂无预设文件（OpenAI Settings 目录为空）。</div>'
+  }
+
+  function promptUnimport(slug, cardName, source) {
+    state.resources.pendingUnimport = { slug, cardName, source: source || 'detail' }
+    $('unimportCardName').textContent = '「' + (cardName || slug) + '」'
+    showModal('unimportModal')
+  }
+
+  async function confirmUnimport(removeAll) {
+    const p = state.resources.pendingUnimport
+    state.resources.pendingUnimport = null
+    hideModal('unimportModal')
+    if (!p) return
+    toast(removeAll ? '正在取消导入角色卡及关联资源…' : '正在取消导入角色卡…')
+    const res = await callNative('ptMarketUnimport', {
+      slug: p.slug, cardName: p.cardName || '',
+      removeWorldbook: !!removeAll, removeRegex: !!removeAll, removePreset: !!removeAll
+    })
+    if (!res || res.ok === false) {
+      toast((res && res.error) || '取消导入失败')
+      return
+    }
+    const removed = (res.removed || []).join('；')
+    toast(removeAll ? '已取消导入角色卡 + 关联的世界书/正则/预设' : '已取消导入角色卡（保留世界书/正则/预设）')
+    await loadImported()
+    if (state.market.detail && state.market.detail.card && state.market.detail.card.slug === p.slug) {
+      state.market.detail.imported = false
+      state.market.detail.error = ''
+      state.market.lastImport = null
+      if (p.source === 'detail') renderDetail()
+    }
+    if (state.market.importedOnly) await loadImportedMarketCards()
+    else if (state.market.cards.length) renderMarket()
+    if (state.resources.data || state.tab === 'resources') await loadResources(true)
+    if (removed) console.log('[unimport]', removed)
+  }
+
+  // ───────────────────────── Plugins ─────────────────────────
+  async function loadPlugins() {
+    if (!state.isAndroidUi) return
+    setMsg($('pluginStatus'), '<span class="spinner"></span>正在加载插件列表…')
+    const res = await callNative('ptListPlugins', {})
+    if (res && res.ok) {
+      state.resources.plugins = res.plugins || []
+      renderPlugins()
+      const inst = state.resources.plugins.filter(p => p.installed).length
+      setMsg($('pluginStatus'), `共 ${state.resources.plugins.length} 个常用插件，已安装 ${inst} 个。安装后请刷新 SillyTavern 前端并在「扩展」中启用。`, 'ok')
+    } else {
+      setMsg($('pluginStatus'), esc((res && res.error) || '读取插件列表失败'), 'error')
+    }
+  }
+
+  function renderPlugins() {
+    const list = state.resources.plugins || []
+    const installing = state.resources.installing || {}
+    $('pluginList').innerHTML = list.length ? list.map(p => {
+      const isInst = p.installed
+      const pending = state.resources.pendingRemove === p.id
+      const busy = !!installing[p.id]
+      return `<div class="plugin-item ${isInst ? 'installed' : ''}">
+        <div class="plugin-head">
+          <div>
+            <div class="plugin-name">🧩 ${esc(p.displayName || p.name)}</div>
+            <div class="plugin-sub">${esc(p.category || '')} · ⭐ ${p.stars || 0} · ${esc(p.repo || '')}</div>
+          </div>
+          <span class="badge ${isInst ? 'badge-ready' : 'badge-idle'}">${isInst ? (p.scope === 'global' ? '已装·全局' : '已安装') : '未安装'}</span>
+        </div>
+        <div class="plugin-desc">${esc(p.description || '')}</div>
+        <div class="plugin-actions">
+          ${isInst
+            ? `<button class="btn btn-danger-ghost btn-xs" data-plugin-act="remove" data-pid="${esc(p.id)}" data-scope="${esc(p.scope || '')}">${pending ? '确认移除？' : '移除插件'}</button>`
+            : `<button class="btn btn-gold btn-xs" data-plugin-act="install" data-pid="${esc(p.id)}" ${busy ? 'disabled' : ''}>${busy ? '正在下载安装…' : '一键安装'}</button>`}
+          <span class="plugin-folder">${esc(p.folder || '')}</span>
+        </div>
+      </div>`
+    }).join('') : '<div class="res-empty">暂无插件信息</div>'
+  }
+
+  async function onPluginAction(act, id, scope) {
+    if (act === 'install') {
+      if (state.resources.installing && state.resources.installing[id]) return
+      if (!state.resources.installing) state.resources.installing = {}
+      state.resources.installing[id] = true
+      renderPlugins()
+      const global = $('pluginInstallGlobal').checked
+      setMsg($('pluginStatus'), '<span class="spinner"></span>正在从 GitHub 下载并安装插件…下载完成后会部署到 SillyTavern。')
+      const res = await callNative('ptInstallPlugin', { id, global })
+      delete state.resources.installing[id]
+      if (res && res.ok) {
+        toast('插件安装成功，请刷新 SillyTavern 前端')
+        await loadPlugins()
+        setMsg($('pluginStatus'), esc(res.message || '插件安装成功。请刷新 SillyTavern 前端并在扩展中启用。'), 'ok')
+      } else {
+        renderPlugins()
+        setMsg($('pluginStatus'), esc((res && res.error) || '插件安装失败'), 'error')
+        toast((res && res.error) || '插件安装失败')
+      }
+      return
+    }
+    if (act === 'remove') {
+      if (state.resources.pendingRemove !== id) {
+        state.resources.pendingRemove = id
+        renderPlugins()
+        if (state.resources.removeTimer) clearTimeout(state.resources.removeTimer)
+        state.resources.removeTimer = setTimeout(() => {
+          if (state.resources.pendingRemove === id) { state.resources.pendingRemove = ''; renderPlugins() }
+        }, 3000)
+        return
+      }
+      state.resources.pendingRemove = ''
+      const res = await callNative('ptRemovePlugin', { id, scope: scope || '' })
+      if (res && res.ok) {
+        toast('已移除插件，请刷新 SillyTavern 前端')
+        await loadPlugins()
+        setMsg($('pluginStatus'), esc(res.message || '已移除插件。请刷新 SillyTavern 前端。'), 'ok')
+      } else {
+        renderPlugins()
+        setMsg($('pluginStatus'), esc((res && res.error) || '移除插件失败'), 'error')
+        toast((res && res.error) || '移除插件失败')
+      }
+    }
+  }
+
+  // ───────────────────────── Market imported filter ─────────────────────────
+  async function loadImportedMarketCards() {
+    const m = state.market
+    m.loading = true
+    const status = $('marketStatus')
+    status.className = 'status-message'
+    status.innerHTML = '<span class="spinner"></span>正在筛选已导入的角色卡…'
+    await loadImported()
+    const records = Object.values(state.importedMap || {})
+    if (!records.length) {
+      m.importedCards = []
+      m.loading = false
+      renderMarket()
+      return
+    }
+    const cards = await Promise.all(records.map(async rec => {
+      let card = null
+      try {
+        const d = await callNative('ptMarketDetail', { slug: rec.slug, nsfw: !!rec.nsfw })
+        if (d && d.card) card = Object.assign({}, d.card)
+      } catch (e) {}
+      if (!card) {
+        card = { slug: rec.slug, name: rec.cardName || rec.slug, author: '', description: '离线缓存信息', tags: [], origin: 'original', download_count: 0, nsfw: !!rec.nsfw }
+      }
+      card.slug = rec.slug
+      card.imported = true
+      if (card.nsfw === undefined) card.nsfw = !!rec.nsfw
+      card._record = rec
+      return card
+    }))
+    m.importedCards = cards
+    m.loading = false
+    renderMarket()
+  }
+
   // ───────────────────────── Event binding ─────────────────────────
   function bindEvents() {
     // bottom nav + quick cards
     $$('#bottomNav .nav-item').forEach(b => b.addEventListener('click', () => switchTab(b.getAttribute('data-tab'))))
-    $$('[data-goto]').forEach(b => b.addEventListener('click', () => switchTab(b.getAttribute('data-goto'))))
+    $$('[data-goto]').forEach(b => b.addEventListener('click', () => {
+      const rseg = b.getAttribute('data-rseg')
+      if (rseg) { state.resources.subtab = rseg === 'plugins' ? 'plugins' : 'my'; syncResourceSegUi(); }
+      switchTab(b.getAttribute('data-goto'))
+    }))
+    const marquee = $('marqueeBar')
+    if (marquee) marquee.addEventListener('click', async () => {
+      const res = await callNative('openPixelTavern', { mode: 'inapp' })
+      if (res && res.ok === false) { toast(res.error || '打开失败'); }
+    })
+    // Splash
+    const splash = $('xmasSplash')
+    if (splash) {
+      let splashClosed = false
+      const closeSplash = () => {
+        if (splashClosed) return
+        splashClosed = true
+        splash.classList.add('xs-leave')
+        setTimeout(() => { if (splash.parentNode) splash.parentNode.removeChild(splash) }, 420)
+      }
+      splash.addEventListener('click', closeSplash)
+      const skip = $('btnSkipSplash')
+      if (skip) skip.addEventListener('click', e => { e.stopPropagation(); closeSplash() })
+      setTimeout(closeSplash, 3400)
+    }
 
     // launch
     $('btnStart').addEventListener('click', async () => {
@@ -1245,23 +1533,30 @@
     $('btnMarketGoLogin').addEventListener('click', () => switchTab('api'))
     $('btnMarketRefresh').addEventListener('click', async () => {
       await loadImported()
-      await loadMeta()
-      await loadMarket(state.market.page || 1)
+      if (state.market.importedOnly) await loadImportedMarketCards()
+      else { await loadMeta(); await loadMarket(state.market.page || 1) }
       toast('集市已刷新')
     })
     $$('#marketOriginSeg .seg-btn').forEach(btn => btn.addEventListener('click', async () => {
       $$('#marketOriginSeg .seg-btn').forEach(b => b.classList.toggle('active', b === btn))
       state.market.origin = btn.getAttribute('data-origin')
       state.market.category = ''; state.market.series = ''; state.market.tag = ''
+      if (state.market.importedOnly) { await loadImportedMarketCards(); return; }
       await loadMeta()
       await loadMarket(1)
     }))
-    $('marketSort').addEventListener('change', () => { state.market.sort = $('marketSort').value; loadMarket(1) })
-    $('marketCategory').addEventListener('change', () => { state.market.category = $('marketCategory').value; loadMarket(1) })
-    $('marketSeries').addEventListener('change', () => { state.market.series = $('marketSeries').value; loadMarket(1) })
-    $('marketTag').addEventListener('change', () => { state.market.tag = $('marketTag').value; loadMarket(1) })
+    $('marketImportedOnly').addEventListener('change', async () => {
+      state.market.importedOnly = $('marketImportedOnly').checked
+      if (state.market.importedOnly) await loadImportedMarketCards()
+      else await loadMarket(1)
+    })
+    $('marketSort').addEventListener('change', () => { state.market.sort = $('marketSort').value; if (state.market.importedOnly) return; loadMarket(1) })
+    $('marketCategory').addEventListener('change', () => { state.market.category = $('marketCategory').value; if (!state.market.importedOnly) loadMarket(1) })
+    $('marketSeries').addEventListener('change', () => { state.market.series = $('marketSeries').value; if (!state.market.importedOnly) loadMarket(1) })
+    $('marketTag').addEventListener('change', () => { state.market.tag = $('marketTag').value; if (!state.market.importedOnly) loadMarket(1) })
     $('marketNsfw').addEventListener('change', async () => {
       state.market.nsfw = $('marketNsfw').checked
+      if (state.market.importedOnly) { await loadImportedMarketCards(); return; }
       await loadMeta()
       await loadMarket(1)
     })
@@ -1281,6 +1576,27 @@
       if (!btn) return
       onVersionAction(btn.getAttribute('data-vact'), btn.getAttribute('data-vid'))
     })
+
+    // resources & plugins
+    $$('#resourceSeg .seg-btn').forEach(b => b.addEventListener('click', () => setResourceSubtab(b.getAttribute('data-rseg'))))
+    $('btnResourcesRefresh').addEventListener('click', () => {
+      if (state.resources.subtab === 'plugins') loadPlugins().then(() => toast('插件列表已刷新'))
+      else loadResources().then(() => toast('资源列表已刷新'))
+    })
+    $('resCardsList').addEventListener('click', e => {
+      const btn = e.target.closest('[data-res-unimport]')
+      if (!btn) return
+      promptUnimport(btn.getAttribute('data-res-unimport'), btn.getAttribute('data-card-name') || '', 'resources')
+    })
+    $('pluginList').addEventListener('click', e => {
+      const btn = e.target.closest('[data-plugin-act]')
+      if (!btn) return
+      onPluginAction(btn.getAttribute('data-plugin-act'), btn.getAttribute('data-pid'), btn.getAttribute('data-scope') || '')
+    })
+    // unimport prompt
+    $('btnUnimportYes').addEventListener('click', () => confirmUnimport(true))
+    $('btnUnimportNo').addEventListener('click', () => confirmUnimport(false))
+    $('btnUnimportCancel').addEventListener('click', () => { state.resources.pendingUnimport = null; hideModal('unimportModal') })
 
     // modal close handlers
     document.addEventListener('click', e => {

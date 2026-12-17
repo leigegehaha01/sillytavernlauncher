@@ -8,20 +8,22 @@
 
 一键启动 **内置 SillyTavern 1.19.1**，自动配置酒馆专属大模型、TTS、生图与主题皮肤；内置角色卡集市、常用插件一键安装、多 API 供应商管理与版本管理。
 
-[![Version](https://img.shields.io/badge/version-3.0.0-e5b65b?style=for-the-badge)](https://github.com/leigegehaha01/sillytavernlauncher/releases)
+[![Version](https://img.shields.io/badge/version-3.1.1-e5b65b?style=for-the-badge)](https://github.com/leigegehaha01/sillytavernlauncher/releases)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Android%20%7C%20iOS-1e7a46?style=for-the-badge)](#-下载安装)
 [![License](https://img.shields.io/badge/license-MIT-blue?style=for-the-badge)](LICENSE)
 [![Website](https://img.shields.io/badge/官网-launch.deepseektavern.com-c0392b?style=for-the-badge)](https://launch.deepseektavern.com/)
 
-[官网](https://launch.deepseektavern.com/) · [功能详解](https://launch.deepseektavern.com/features.html) · [手机版（免 Termux）](https://launch.deepseektavern.com/mobile.html) · [像素酒馆专题](https://launch.deepseektavern.com/pixel-tavern.html) · [酒馆专属大模型](https://launch.deepseektavern.com/deepseek-tavern.html) · [酒馆中文 Wiki](https://launch.deepseektavern.com/wiki.html) · [更新历史](https://launch.deepseektavern.com/changelog.html) · [下载页](https://launch.deepseektavern.com/download.html)
+[官网](https://launch.deepseektavern.com/) · [功能详解](https://launch.deepseektavern.com/features.html) · [手机版（免 Termux）](https://launch.deepseektavern.com/mobile.html) · [像素酒馆专题](https://launch.deepseektavern.com/pixel-tavern.html) · [酒馆专属大模型](https://launch.deepseektavern.com/deepseek-tavern.html) · [酒馆中文 Wiki](https://launch.deepseektavern.com/wiki.html) · [更新历史](https://launch.deepseektavern.com/changelog.html) · [下载页](https://launch.deepseektavern.com/download.html) · [手机历史版本](https://launch.deepseektavern.com/mobile-history.html)
 
 </div>
 
 ![圣诞特别版开屏动画](assets/screenshots/splash.png)
 
-> 🎄 **v3.0.0 · 圣诞特别版**：开屏动画「酒馆启动器 × 联合像素酒馆」、全站飘雪与圣诞装饰，同时带来像素酒馆全链路集成、全平台覆盖与移动端。
+> 📱 **v3.1.1 · 手机端增强版（2026-12-17）**：桌面端与 Android 同步升级 3.1.1。Android 手机端新增 **圣诞开屏动画（手机适配，含像素酒馆双 12 活动）**、**顶部滚动双 12 活动通知**、**角色卡集市一键导入**、**「已导入」筛选**、**我的资源**（取消导入可选是否一并清理世界书/正则/预设）、**像素酒馆账号直连模型 + 多 API 供应商**、**插件管理（桌面端同款 10 个插件）**、**SillyTavern 多版本管理**、**应用内打开优先与状态栏遮挡修复**。
 >
-> 📱 **手机版亮点**：Android 安装 APK 即可在手机本机直接运行 SillyTavern 1.19.1，**无需 Termux、无需命令行、无需配置 Node.js / Git**；首页同时提供在线像素酒馆一键直达。
+> 🎄 **桌面端 v3.1.1**：同步版本号并重新打包 Windows x64 / ARM64、macOS arm64 / x64；保留 v3.0.0 全部能力（像素酒馆全链路集成、角色卡集市、多 API、常用插件、版本管理、圣诞主题）。
+>
+> 📱 **手机本机运行**：Android 安装 APK 即可在手机本机直接运行 SillyTavern 1.19.1，**无需 Termux、无需命令行、无需配置 Node.js / Git**；旧版 **v3.0.0 稳定版简化版 APK** 可在 [手机历史版本下载页](https://launch.deepseektavern.com/mobile-history.html) 获取。
 
 ---
 
@@ -54,15 +56,15 @@
 
 ## 📥 下载安装
 
-> 所有版本均发布在 [GitHub Releases](https://github.com/leigegehaha01/sillytavernlauncher/releases/latest)；官网 [下载页](https://launch.deepseektavern.com/download.html) 提供「高速国内」与「GitHub 国外下载」并实时统计各客户端下载次数。全部安装包同步托管在高速下载服务器（`https://github.com/leigegehaha01/sillytavernlauncher/releases
+> 所有版本均发布在 [GitHub Releases](https://github.com/leigegehaha01/sillytavernlauncher/releases/latest)；官网 [下载页](https://launch.deepseektavern.com/download.html) · [手机历史版本](https://launch.deepseektavern.com/mobile-history.html) 提供「高速国内」与「GitHub 国外下载」并实时统计各客户端下载次数。全部安装包同步托管在高速下载服务器（`https://github.com/leigegehaha01/sillytavernlauncher/releases IPA 仍在 `v3.0.0/`）。
 
 | 平台 | 架构 | 文件 | 说明 |
 |---|---|---|---|
-| **Windows** | x64 | `Tavern-Deepseek-3.0.0-windows-x64-setup.exe` | Windows 10/11 常规电脑首选 |
-| **Windows** | ARM64 | `Tavern-Deepseek-3.0.0-windows-arm64-setup.exe` | 骁龙本等 ARM64 Windows |
-| **macOS** | Apple Silicon | `Tavern-Deepseek-3.0.0-macos-arm64.dmg` | M 系列芯片 |
-| **macOS** | Intel | `Tavern-Deepseek-3.0.0-macos-x64.dmg` | Intel Mac |
-| **Android** | arm64-v8a | `Tavern-Deepseek-3.0.0-android-arm64.apk` | 直接安装；另有 `.aab` 供 Google Play |
+| **Windows** | x64 | `Tavern-Deepseek-3.1.1-windows-x64-setup.exe` | Windows 10/11 常规电脑首选 |
+| **Windows** | ARM64 | `Tavern-Deepseek-3.1.1-windows-arm64-setup.exe` | 骁龙本等 ARM64 Windows |
+| **macOS** | Apple Silicon | `Tavern-Deepseek-3.1.1-macos-arm64.dmg` | M 系列芯片 |
+| **macOS** | Intel | `Tavern-Deepseek-3.1.1-macos-x64.dmg` | Intel Mac |
+| **Android** | arm64-v8a | `Tavern-Deepseek-3.1.1-android-arm64.apk` | v3.1.1 最新版；另有 `.aab` 供 Google Play；旧版见 [手机历史版本](https://launch.deepseektavern.com/mobile-history.html)（含 v3.0.0 稳定版简化版） |
 | **iOS** | arm64 | `Tavern-Deepseek-3.0.0-ios-unsigned.ipa` | 约 150 MB，已编译 ad-hoc 签名未签名 IPA，需自签 / 开发者证书，详见 [mobile/README.md](mobile/README.md) |
 
 - Windows 安装包内置 WebView2 引导，安装后自动包含内置 SillyTavern 1.19.1 与全部预设/资源。
@@ -83,7 +85,7 @@
 | 🧩 **常用插件** | 内置 10 个高人气 SillyTavern 扩展，一键下载安装（用户扩展 / 全局扩展） |
 | 🕰️ **版本管理** | 内置版本 + GitHub 在线拉取 / 本地版本；切换版本后配置、角色卡、API 自动落到选中版本 |
 | 🧠 **预设上限统一** | 内置 ST 所有预设统一上下文 1M（1,000,000）、最大回复 2w（20,000），开启解锁上下文 |
-| 📱 **Android / iOS** | 手机上本机运行 SillyTavern（本地数据 / 插件 / 自备 API），同时推荐在线像素酒馆一键直达 |
+| 📱 **Android / iOS** | Android v3.1.1 手机本机运行 SillyTavern（角色卡集市、账号直连模型、多 API、我的资源、插件管理、多版本管理、开屏动画与活动通知）；iOS v3.0.0；同时推荐在线像素酒馆一键直达 |
 | 🎄 **圣诞特别版** | 像素风雪夜开屏动画、全屏飘雪、圣诞帽 / 彩灯 / 圣诞横幅 |
 
 ---
@@ -209,9 +211,11 @@
 ### 10. 手机版：免 Termux 手机本机运行 SillyTavern
 
 - **不需要 Termux**：Node.js 运行时 + SillyTavern 1.19.1 + 全部依赖已打包进 App，安装后点一下即可在手机本机启动，无需命令行、无需手动配置 Node / Git。
-- **Android**：原生 Java + WebView + JNI 嵌入 **nodejs-mobile 18.20.4**；内置 SillyTavern 1.19.1 资源；前台服务保持运行；支持本地数据 / 插件 / 自备 API；支持在浏览器或应用内打开本地 `127.0.0.1:11451`；API 快速配置一键写入 settings / secrets / 预设。
+- **Android v3.1.1**：原生 Java + WebView + JNI 嵌入 **nodejs-mobile 18.20.4**；内置 SillyTavern 1.19.1 资源；前台服务保持运行；支持本地数据 / 插件 / 自备 API；**优先应用内打开**本地 `127.0.0.1:11451`（已修复顶部工具栏被状态栏/导航栏遮挡），浏览器打开会提示配置可能不生效。
+- **Android v3.1.1 新功能**：🎄 手机适配圣诞开屏动画（桌面同款，含像素酒馆双 12 限时充值活动 200/8.5 折、500/8 折、1000+/7.5 折）· 📢 顶部滚动双 12 活动通知 · 🃏 角色卡集市（与桌面端同一集市：原创/公开角色卡、搜索/排序/筛选、详情/全部介绍、下载 PNG+JSON、一键导入角色卡+世界书+正则+预设）· 🔍 集市「已导入」筛选（查看 / 取消导入）· 📚 我的资源（已导入角色卡、世界书、正则、预设；取消导入角色卡时询问是否同时取消关联世界书/正则/预设：「是」一并清理，「否」仅取消角色卡）· 🔑 像素酒馆账号直连模型（登录后直接选模型自动写入 ST，默认推荐 OOC）+ 多 API 供应商（OpenAI / Responses / Anthropic / Gemini）· 🧩 插件管理（桌面端同款 10 个常用插件一键下载部署到手机本地 SillyTavern，支持用户扩展/全局扩展与移除）· 📦 SillyTavern 多版本管理（导入本地完整 ZIP、切换使用版本、删除版本，内置 1.19.1 保留）。
+- **手机历史版本**：[`mobile-history.html`](https://launch.deepseektavern.com/mobile-history.html) 提供 **v3.0.0 稳定版简化版 APK**（仅基础本机启动 / 单 API 快速配置 / 在线像素酒馆）与 v3.1.0 Beta 存档；网页镜像站同样提供 [手机历史版本](https://launch.deepseektavern.com/)。
 - **在线像素酒馆**：首页一键进入 [xstavern.com](https://xstavern.com/)（在线像素酒馆）或外部浏览器打开，功能与桌面端一致。
-- **iOS**：Swift + WKWebView + NodeMobile.xcframework，同一套移动端 UI 与本地 ST 运行逻辑；需 Xcode 构建签名（详见 [mobile/README.md](mobile/README.md)）。
+- **iOS**：Swift + WKWebView + NodeMobile.xcframework，同一套本地 ST 运行逻辑；当前提供 v3.0.0 未签名 IPA（需自签，详见 [mobile/README.md](mobile/README.md)）；v3.1.1 手机端新功能将后续适配 iOS。
 - 移动端推荐在线像素酒馆：点击「进入像素酒馆（在线）」直接打开新页面使用，功能与桌面一致。
 
 ### 11. 圣诞特别版与主题美化
@@ -293,7 +297,13 @@ open TavernMobile.xcodeproj
 
 ## 📜 更新历史
 
-### v3.0.0 — 2026-12-16 · 圣诞特别版（当前版本）
+### v3.1.1 — 2026-12-17 · 手机端增强版（当前版本）
+- 📱 Android 新增：圣诞开屏动画（手机适配，含像素酒馆双 12 活动）、顶部滚动双 12 活动通知、角色卡集市一键导入、集市「已导入」筛选、我的资源（取消导入可选一并清理世界书/正则/预设）、像素酒馆账号直连模型、多 API 供应商、插件管理（10 个常用插件）、SillyTavern 多版本管理、应用内打开优先与遮挡修复。
+- 🖥️ 桌面端同步升级 3.1.1（Windows x64 / ARM64、macOS arm64 / x64）。
+- 🌐 双站更新手机端介绍并新增手机历史版本下载页（v3.0.0 稳定版简化版 APK、v3.1.0 Beta 存档、iOS v3.0.0 IPA）。
+- 🕘 Android 下载链接统一指向最新 v3.1.1。
+
+### v3.0.0 — 2026-12-16 · 圣诞特别版
 
 **新增**
 - 🎆 像素酒馆全链路集成：统一账号登录、自动创建 `launch-tavern-chat` 密钥、登录后直接选择酒馆专属模型并应用

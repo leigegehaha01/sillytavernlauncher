@@ -8,6 +8,7 @@ import android.util.Log;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -28,6 +29,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.zip.CRC32;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 
 /**
  * 移动端像素酒馆能力：账号登录 / 角色卡集市 / 角色卡导入 / 多 API 供应商。
@@ -37,7 +40,7 @@ public final class PixelTavernManager {
     private static final String TAG = "PixelTavern";
     public static final String CHAT_BASE = "https://chat.xstavern.com";
     public static final String TAVERN_BASE = "https://deepseektavern.com";
-    private static final String UA = "TavernLauncherMobile/3.1.0";
+    private static final String UA = "TavernLauncherMobile/3.1.1";
     private static final int MAX_IMAGE_CACHE = 80;
 
     private static Context appContext;
@@ -962,6 +965,10 @@ public final class PixelTavernManager {
     }
 
     public static JSONArray unimport(String slug, String cardName) throws Exception {
+        return unimport(slug, cardName, true, true, true);
+    }
+
+    public static JSONArray unimport(String slug, String cardName, boolean removeWorldbook, boolean removeRegex, boolean removePreset) throws Exception {
         JSONArray removed = new JSONArray();
         JSONObject map = loadImportedMap();
         JSONObject rec = map.optJSONObject(slug);
@@ -969,8 +976,8 @@ public final class PixelTavernManager {
             map.remove(slug);
             String[][] entries = new String[][]{
                     {rec.optString("cardPath", ""), "角色卡"},
-                    {rec.optString("worldPath", ""), "世界书"},
-                    {rec.optString("presetPath", ""), "预设"}
+                    {removeWorldbook ? rec.optString("worldPath", "") : "", "世界书"},
+                    {removePreset ? rec.optString("presetPath", "") : "", "预设"}
             };
             for (String[] e : entries) {
                 if (e[0] == null || e[0].isEmpty()) continue;
@@ -980,7 +987,7 @@ public final class PixelTavernManager {
                     removed.put(e[1] + "：" + f.getName());
                 }
             }
-            JSONArray keys = rec.optJSONArray("regexKeys");
+            JSONArray keys = removeRegex ? rec.optJSONArray("regexKeys") : null;
             if (keys != null && keys.length() > 0) {
                 File settingsFile = new File(userDir(), "settings.json");
                 if (settingsFile.exists()) {
@@ -1026,6 +1033,271 @@ public final class PixelTavernManager {
             if (best != null && best.delete()) removed.put("角色卡：" + best.getName());
         }
         return removed;
+    }
+
+    // ───────────────────────── 我的资源 ─────────────────────────
+
+    public static JSONObject listMyResources() {
+        JSONObject res = new JSONObject();
+        try {
+            if (filesDir == null) throw new IllegalStateException("尚未初始化");
+            JSONArray cards = new JSONArray();
+            JSONObject map = loadImportedMap();
+            List<JSONObject> recs = new ArrayList<>();
+            Iterator<String> it = map.keys();
+            while (it.hasNext()) {
+                String k = it.next();
+                JSONObject r = map.optJSONObject(k);
+                if (r != null) {
+                    if (r.optString("slug").isEmpty()) r.put("slug", k);
+                    recs.add(r);
+                }
+            }
+            Collections.sort(recs, (a, b) -> Long.compare(b.optLong("importedAt", 0), a.optLong("importedAt", 0)));
+            for (JSONObject r : recs) {
+                JSONObject o = new JSONObject(r.toString());
+                o.put("cardExists", new File(r.optString("cardPath", "")).isFile());
+                o.put("worldExists", !r.optString("worldPath", "").isEmpty() && new File(r.optString("worldPath", "")).isFile());
+                o.put("presetExists", !r.optString("presetPath", "").isEmpty() && new File(r.optString("presetPath", "")).isFile());
+                JSONArray rk = r.optJSONArray("regexKeys");
+                o.put("regexCount", rk == null ? 0 : rk.length());
+                cards.put(o);
+            }
+            JSONArray worldbooks = new JSONArray();
+            File worldsDir = new File(userDir(), "worlds");
+            File[] wfs = worldsDir.listFiles();
+            List<File> wlist = new ArrayList<>();
+            if (wfs != null) for (File f : wfs) if (f.isFile() && f.getName().toLowerCase(Locale.ROOT).endsWith(".json")) wlist.add(f);
+            Collections.sort(wlist, (a, b) -> a.getName().compareToIgnoreCase(b.getName()));
+            for (File f : wlist) {
+                JSONObject o = new JSONObject();
+                String name = f.getName();
+                if (name.toLowerCase(Locale.ROOT).endsWith(".json")) name = name.substring(0, name.length() - 5);
+                boolean managed = false;
+                for (JSONObject r : recs) if (r.optString("worldPath", "").equals(f.getAbsolutePath())) { managed = true; break; }
+                o.put("name", name); o.put("path", f.getAbsolutePath()); o.put("size", f.length()); o.put("managed", managed);
+                worldbooks.put(o);
+            }
+            JSONArray regexes = new JSONArray();
+            File settingsFile = new File(userDir(), "settings.json");
+            if (settingsFile.exists()) {
+                try {
+                    JSONObject settings = new JSONObject(readFile(settingsFile));
+                    JSONObject es = settings.optJSONObject("extension_settings");
+                    JSONArray regex = es == null ? null : es.optJSONArray("regex");
+                    if (regex != null) for (int i = 0; i < regex.length(); i++) {
+                        JSONObject r = regex.optJSONObject(i);
+                        if (r == null) continue;
+                        JSONObject o = new JSONObject();
+                        o.put("id", r.optString("id", ""));
+                        o.put("scriptName", r.optString("scriptName", r.optString("id", "未命名正则")));
+                        o.put("disabled", r.optBoolean("disabled", false));
+                        o.put("findRegex", r.optString("findRegex", ""));
+                        regexes.put(o);
+                    }
+                } catch (Exception ignored) {}
+            }
+            JSONArray presets = new JSONArray();
+            File presetDir = new File(userDir(), "OpenAI Settings");
+            File[] pfs = presetDir.listFiles();
+            List<File> plist = new ArrayList<>();
+            if (pfs != null) for (File f : pfs) if (f.isFile() && f.getName().toLowerCase(Locale.ROOT).endsWith(".json")) plist.add(f);
+            Collections.sort(plist, (a, b) -> a.getName().compareToIgnoreCase(b.getName()));
+            for (File f : plist) {
+                JSONObject o = new JSONObject();
+                String name = f.getName();
+                if (name.toLowerCase(Locale.ROOT).endsWith(".json")) name = name.substring(0, name.length() - 5);
+                o.put("name", name); o.put("file", f.getName()); o.put("path", f.getAbsolutePath()); o.put("size", f.length());
+                presets.put(o);
+            }
+            res.put("ok", true);
+            res.put("cards", cards);
+            res.put("worldbooks", worldbooks);
+            res.put("regexes", regexes);
+            res.put("presets", presets);
+            res.put("stDataReady", settingsFile.exists());
+        } catch (Throwable t) {
+            try { res.put("ok", false); res.put("error", t.getMessage() == null ? t.toString() : t.getMessage()); } catch (Exception ignored) {}
+        }
+        return res;
+    }
+
+    // ───────────────────────── 常用插件管理 ─────────────────────────
+
+    static class FeaturedPlugin {
+        String id, name, repo, desc, category, folder;
+        int stars;
+        FeaturedPlugin(String id, String name, String repo, String desc, String category, int stars) {
+            this.id = id; this.name = name; this.repo = repo; this.desc = desc; this.category = category; this.stars = stars;
+            this.folder = repo.substring(repo.lastIndexOf('/') + 1);
+        }
+    }
+
+    private static List<FeaturedPlugin> featuredPlugins() {
+        List<FeaturedPlugin> list = new ArrayList<>();
+        list.add(new FeaturedPlugin("echo-chamber", "EchoChamber", "mattjaybe/SillyTavern-EchoChamber", "观众反应：为剧情生成 AI 观众弹幕式反应，增加沉浸感", "玩法扩展", 109));
+        list.add(new FeaturedPlugin("horae", "Horae 时光记忆", "SenriYuki/SillyTavern-Horae", "记忆增强插件：长对话记忆检索与时间线管理", "记忆增强", 215));
+        list.add(new FeaturedPlugin("summaryception", "Summaryception", "Lodactio/Extension-Summaryception", "自动摘要记忆：分层总结长对话，节省上下文", "记忆增强", 201));
+        list.add(new FeaturedPlugin("character-creator", "Character Creator", "bmen25124/SillyTavern-Character-Creator", "用 LLM 辅助创建角色卡（人设/世界书/开场白）", "角色创作", 190));
+        list.add(new FeaturedPlugin("character-library", "Character Library", "Sillyanonymous/SillyTavern-CharacterLibrary", "角色库管理：发现、整理、管理与切换角色卡", "角色管理", 182));
+        list.add(new FeaturedPlugin("stepped-thinking", "Stepped Thinking", "cierru/st-stepped-thinking", "让角色分步思考后再回复，提升回复质量", "对话增强", 174));
+        list.add(new FeaturedPlugin("worldinfo-recommender", "World Info Recommender", "bmen25124/SillyTavern-WorldInfo-Recommender", "根据对话上下文智能推荐世界书条目", "世界书", 139));
+        list.add(new FeaturedPlugin("pathweaver", "Pathweaver", "mattjaybe/SillyTavern-Pathweaver", "把剧情变成冒险：路线选择与分支探索玩法", "玩法扩展", 130));
+        list.add(new FeaturedPlugin("image-auto-gen", "Image Auto Generation", "wickedcode01/st-image-auto-generation", "自动根据对话内容生成配图", "图像生成", 126));
+        list.add(new FeaturedPlugin("top-info-bar", "Chat Top Bar", "SillyTavern/Extension-TopInfoBar", "官方扩展：聊天窗口顶部快捷操作栏", "界面美化", 103));
+        return list;
+    }
+
+    private static FeaturedPlugin findPlugin(String id) {
+        for (FeaturedPlugin p : featuredPlugins()) if (p.id.equals(id)) return p;
+        return null;
+    }
+
+    private static File userExtensionsDir() { return new File(userDir(), "extensions"); }
+    private static File globalExtensionsDir() { return new File(TavernManager.getStDir(), "public/scripts/extensions/third-party"); }
+
+    public static JSONObject listFeaturedPlugins() {
+        JSONObject res = new JSONObject();
+        try {
+            JSONArray arr = new JSONArray();
+            for (FeaturedPlugin p : featuredPlugins()) {
+                JSONObject o = new JSONObject();
+                File ud = new File(userExtensionsDir(), p.folder);
+                File gd = new File(globalExtensionsDir(), p.folder);
+                boolean uInst = new File(ud, "manifest.json").isFile();
+                boolean gInst = new File(gd, "manifest.json").isFile();
+                String displayName = p.name;
+                File mf = uInst ? new File(ud, "manifest.json") : (gInst ? new File(gd, "manifest.json") : null);
+                if (mf != null) {
+                    try {
+                        JSONObject mj = new JSONObject(readFile(mf));
+                        String dn = mj.optString("display_name", "");
+                        if (!dn.isEmpty()) displayName = dn;
+                    } catch (Exception ignored) {}
+                }
+                o.put("id", p.id); o.put("name", p.name); o.put("displayName", displayName);
+                o.put("repo", p.repo); o.put("folder", p.folder); o.put("description", p.desc);
+                o.put("category", p.category); o.put("stars", p.stars);
+                o.put("installed", uInst || gInst);
+                o.put("scope", gInst ? "global" : (uInst ? "user" : ""));
+                arr.put(o);
+            }
+            res.put("ok", true);
+            res.put("plugins", arr);
+        } catch (Throwable t) {
+            try { res.put("ok", false); res.put("error", t.getMessage() == null ? t.toString() : t.getMessage()); } catch (Exception ignored) {}
+        }
+        return res;
+    }
+
+    private static void deleteTree(File f) {
+        if (f == null || !f.exists()) return;
+        if (f.isDirectory()) {
+            File[] cs = f.listFiles();
+            if (cs != null) for (File c : cs) deleteTree(c);
+        }
+        //noinspection ResultOfMethodCallIgnored
+        f.delete();
+    }
+
+    public static JSONObject installFeaturedPlugin(String id, boolean global) {
+        JSONObject res = new JSONObject();
+        File staging = null;
+        try {
+            if (filesDir == null) throw new IllegalStateException("尚未初始化");
+            FeaturedPlugin p = findPlugin(id);
+            if (p == null) throw new IllegalArgumentException("未知的插件");
+            File targetRoot = global ? globalExtensionsDir() : userExtensionsDir();
+            if (global && !new File(TavernManager.getStDir(), "server.js").isFile()) {
+                throw new IllegalStateException("全局扩展需要本地 SillyTavern 已解压，请先启动一次本地 SillyTavern");
+            }
+            File dest = new File(targetRoot, p.folder);
+            if (new File(dest, "manifest.json").isFile()) throw new IOException("插件「" + p.name + "」已经安装");
+            String[] urls = new String[]{
+                    "https://github.com/" + p.repo + "/archive/refs/heads/main.zip",
+                    "https://codeload.github.com/" + p.repo + "/zip/refs/heads/main",
+                    "https://ghfast.top/https://github.com/" + p.repo + "/archive/refs/heads/main.zip"
+            };
+            byte[] bytes = null;
+            String lastErr = "下载插件失败";
+            for (String url : urls) {
+                try {
+                    Resp r = http("GET", url, headers("Accept", "application/zip,*/*", "User-Agent", UA), null, 60, 6);
+                    if (r.status >= 200 && r.status < 300 && r.body.length > 100) { bytes = r.body; break; }
+                    lastErr = "HTTP " + r.status + " (" + url + ")";
+                } catch (Exception e) {
+                    lastErr = "请求失败: " + e.getMessage() + " (" + url + ")";
+                }
+            }
+            if (bytes == null) throw new IOException(lastErr);
+            if (!targetRoot.exists() && !targetRoot.mkdirs()) throw new IOException("创建扩展目录失败");
+            staging = new File(targetRoot, ".installing-" + p.folder);
+            deleteTree(staging);
+            if (!staging.mkdirs()) throw new IOException("创建临时目录失败");
+            String stagingPath = staging.getCanonicalPath();
+            ZipInputStream zis = new ZipInputStream(new ByteArrayInputStream(bytes));
+            ZipEntry entry;
+            byte[] buf = new byte[32 * 1024];
+            while ((entry = zis.getNextEntry()) != null) {
+                String name = entry.getName();
+                if (name == null || name.isEmpty() || name.startsWith("__MACOSX/")) { zis.closeEntry(); continue; }
+                // strip first path component (repo-branch/)
+                int slash = name.indexOf('/');
+                if (slash < 0) { zis.closeEntry(); continue; }
+                String rel = name.substring(slash + 1);
+                if (rel.isEmpty() || rel.startsWith(".git/") || rel.equals(".git")) { zis.closeEntry(); continue; }
+                File out = new File(staging, rel);
+                String outPath = out.getCanonicalPath();
+                if (!outPath.equals(stagingPath) && !outPath.startsWith(stagingPath + File.separator)) { zis.closeEntry(); continue; }
+                if (entry.isDirectory()) {
+                    if (!out.exists()) out.mkdirs();
+                } else {
+                    File parent = out.getParentFile();
+                    if (parent != null && !parent.exists()) parent.mkdirs();
+                    try (FileOutputStream fos = new FileOutputStream(out)) {
+                        int n;
+                        while ((n = zis.read(buf)) > 0) fos.write(buf, 0, n);
+                    }
+                }
+                zis.closeEntry();
+            }
+            if (!new File(staging, "manifest.json").isFile()) throw new IOException("插件包中没有 manifest.json，不是有效的 SillyTavern 扩展");
+            if (dest.exists()) deleteTree(dest);
+            if (!staging.renameTo(dest)) throw new IOException("安装插件失败：无法移动到扩展目录");
+            staging = null;
+            res.put("ok", true);
+            res.put("id", p.id);
+            res.put("path", dest.getAbsolutePath());
+            res.put("scope", global ? "global" : "user");
+            res.put("message", "插件「" + p.name + "」安装成功。请刷新 SillyTavern 前端（应用内打开后下拉刷新）并在扩展中启用。");
+        } catch (Throwable t) {
+            if (staging != null) deleteTree(staging);
+            try { res.put("ok", false); res.put("error", t.getMessage() == null ? t.toString() : t.getMessage()); } catch (Exception ignored) {}
+        }
+        return res;
+    }
+
+    public static JSONObject removeFeaturedPlugin(String id, String scope) {
+        JSONObject res = new JSONObject();
+        try {
+            FeaturedPlugin p = findPlugin(id);
+            if (p == null) throw new IllegalArgumentException("未知的插件");
+            File dir;
+            if ("global".equals(scope)) dir = new File(globalExtensionsDir(), p.folder);
+            else if ("user".equals(scope)) dir = new File(userExtensionsDir(), p.folder);
+            else {
+                File ud = new File(userExtensionsDir(), p.folder);
+                File gd = new File(globalExtensionsDir(), p.folder);
+                dir = new File(ud, "manifest.json").isFile() ? ud : gd;
+            }
+            if (!dir.exists()) throw new IOException("插件未安装或目录不存在");
+            deleteTree(dir);
+            res.put("ok", true);
+            res.put("message", "已移除插件「" + p.name + "」。请刷新 SillyTavern 前端。");
+        } catch (Throwable t) {
+            try { res.put("ok", false); res.put("error", t.getMessage() == null ? t.toString() : t.getMessage()); } catch (Exception ignored) {}
+        }
+        return res;
     }
 
     private static String regexKeyOf(JSONObject v) {
@@ -1268,6 +1540,8 @@ public final class PixelTavernManager {
                     if (script == null) continue;
                     String id = script.optString("id", "");
                     String name = script.optString("scriptName", "");
+                    String scriptKey = regexKeyOf(script);
+                    if (!scriptKey.isEmpty()) addedKeys.put(scriptKey);
                     boolean exists = false;
                     for (int j = 0; j < existingRegex.length(); j++) {
                         Object o = existingRegex.opt(j);
@@ -1279,19 +1553,17 @@ public final class PixelTavernManager {
                     if (!exists) {
                         existingRegex.put(new JSONObject(script.toString()));
                         regexCount++;
-                        String key = regexKeyOf(script);
-                        if (!key.isEmpty()) addedKeys.put(key);
                     }
                 }
-                if (regexCount > 0) {
-                    es.put("regex", existingRegex);
-                    settings.put("extension_settings", es);
-                    settingsDirty = true;
+                if (regexScripts.length() > 0) {
+                    if (regexCount > 0) {
+                        es.put("regex", existingRegex);
+                        settings.put("extension_settings", es);
+                        settingsDirty = true;
+                    }
                     for (int i = 0; i < addedKeys.length(); i++) {
                         String k = addedKeys.optString(i);
-                        boolean had = false;
-                        for (int j = 0; j < beforeKeys.length(); j++) if (beforeKeys.optString(j).equals(k)) { had = true; break; }
-                        if (!had) regexKeysAdded.put(k);
+                        if (!k.isEmpty()) regexKeysAdded.put(k);
                     }
                     if (ext != null && ext.has("regex_scripts")) { ext.remove("regex_scripts"); cardModified = true; }
                 }

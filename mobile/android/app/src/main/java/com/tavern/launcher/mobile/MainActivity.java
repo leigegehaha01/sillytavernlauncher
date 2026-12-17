@@ -69,7 +69,7 @@ public class MainActivity extends Activity {
         s.setAllowFileAccessFromFileURLs(true);
         s.setAllowUniversalAccessFromFileURLs(true);
         s.setMediaPlaybackRequiresUserGesture(false);
-        s.setUserAgentString(s.getUserAgentString() + " TavernLauncherMobile/3.1.0");
+        s.setUserAgentString(s.getUserAgentString() + " TavernLauncherMobile/3.1.1");
 
         webView.setWebChromeClient(new WebChromeClient());
         webView.setWebViewClient(new WebViewClient() {
@@ -283,11 +283,24 @@ public class MainActivity extends Activity {
                     return res.toString();
                 }
                 case "ptMarketUnimport": {
-                    JSONArray removed = PixelTavernManager.unimport(payload.optString("slug", ""), payload.optString("cardName", ""));
+                    JSONArray removed = PixelTavernManager.unimport(
+                            payload.optString("slug", ""),
+                            payload.optString("cardName", ""),
+                            payload.optBoolean("removeWorldbook", true),
+                            payload.optBoolean("removeRegex", true),
+                            payload.optBoolean("removePreset", true));
                     res.put("ok", true);
                     res.put("removed", removed);
                     return res.toString();
                 }
+                case "ptMyResources":
+                    return PixelTavernManager.listMyResources().toString();
+                case "ptListPlugins":
+                    return PixelTavernManager.listFeaturedPlugins().toString();
+                case "ptInstallPlugin":
+                    return PixelTavernManager.installFeaturedPlugin(payload.optString("id", ""), payload.optBoolean("global", false)).toString();
+                case "ptRemovePlugin":
+                    return PixelTavernManager.removeFeaturedPlugin(payload.optString("id", ""), payload.optString("scope", "")).toString();
                 case "ptFetchImage": {
                     String dataUrl = PixelTavernManager.fetchImage(payload.optString("url", ""));
                     res.put("ok", true);

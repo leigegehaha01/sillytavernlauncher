@@ -51,6 +51,23 @@ nodejs-mobile 的 Node 18.20.4 编译时未启用 ICU，因此修复了以下 Un
 - `node_modules/webpack/lib/{RuntimeTemplate.js,cli.js,util/conventions.js,library/AssignLibraryPlugin.js}`（首次前端库编译需要）
 - `mobile-polyfill.mjs` + `server.js` 顶部引入（无 ICU 环境下忽略 TextDecoder 的 fatal 选项）
 
+## 发布产物（3.1.1 · 当前版本）
+- `release/3.1.1/Tavern-Deepseek-3.1.1-android-arm64.apk`（约 145MB，versionCode 30101 / versionName 3.1.1）
+- `release/3.1.1/Tavern-Deepseek-3.1.1-android-arm64.aab`（约 159MB）
+- 高速下载：`https://github.com/leigegehaha01/sillytavernlauncher/releases
+- 手机历史版本下载页：`https://launch.deepseektavern.com/mobile-history.html` / `https://launch.deepseektavern.com/ 稳定版简化版 APK、v3.1.0 Beta 存档、iOS v3.0.0 IPA）
+
+### Android v3.1.1 新增功能
+- 🎄 圣诞开屏动画（与桌面端同款，针对竖屏手机适配；联合像素酒馆，凸显双 12 限时充值活动）
+- 📢 顶部滚动活动通知（像素酒馆双十二充值活动）
+- 🃏 角色卡集市（与桌面端同一集市，原创/公开、筛选搜索、详情、下载、一键导入角色卡+世界书+正则+预设）
+- 🔍 集市「已导入」筛选（查看 / 取消导入）
+- 📚 我的资源（已导入角色卡、世界书、正则、预设；取消导入角色卡时询问是否同时取消世界书/正则/预设：「是」一并清理，「否」仅取消角色卡）
+- 🔑 像素酒馆账号直连模型（默认 OOC）+ 多 API 供应商切换
+- 🧩 插件管理（桌面端同款 10 个常用插件一键下载部署到本地 SillyTavern，支持用户/全局扩展与移除）
+- 📦 SillyTavern 多版本管理（导入本地完整 ZIP、切换版本、删除版本）
+- 📲 应用内打开优先与顶部状态栏/导航栏遮挡修复
+
 ## 发布产物（3.0.0）
 - `release/3.0.0/Tavern-Deepseek-3.0.0-android-arm64.apk`（145MB，测试签名）
 - `release/3.0.0/Tavern-Deepseek-3.0.0-android-arm64.aab`（159MB，测试签名）
