@@ -5,6 +5,8 @@ import android.content.ClipData;
 import android.content.Intent;
 import android.graphics.Color;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.ViewGroup;
 import android.net.Uri;
 import android.webkit.ValueCallback;
@@ -34,6 +36,9 @@ public class WebActivity extends Activity {
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.parseColor("#120c08"));
+        // Android 15+ edge-to-edge: pad content below status bar / above navigation bar
+        MainActivity.applySystemBarInsets(root);
+
         webView = new WebView(this);
         webView.setBackgroundColor(Color.parseColor("#120c08"));
         WebSettings s = webView.getSettings();
@@ -46,7 +51,7 @@ public class WebActivity extends Activity {
         s.setJavaScriptCanOpenWindowsAutomatically(true);
         s.setSupportMultipleWindows(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
-        s.setUserAgentString(s.getUserAgentString() + " TavernLauncherMobile/3.0.0");
+        s.setUserAgentString(s.getUserAgentString() + " TavernLauncherMobile/3.1.0");
 
         webView.setWebChromeClient(new WebChromeClient() {
             @Override

@@ -17,8 +17,8 @@ android {
         applicationId 'com.tavern.launcher.mobile'
         minSdk 24
         targetSdk 36
-        versionCode 30000
-        versionName '3.0.0'
+        versionCode 30100
+        versionName '3.1.0'
         ndk {
             abiFilters 'arm64-v8a'
         }

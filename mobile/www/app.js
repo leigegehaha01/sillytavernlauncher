@@ -5,27 +5,41 @@
   const isIOS = !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.tavern)
   const iosPending = new Map()
   let iosSeq = 1
+  const androidPending = new Map()
+  let androidSeq = 1
 
   window.__nativeResolve = function (id, payload) {
     const entry = iosPending.get(Number(id))
     if (!entry) return
     iosPending.delete(Number(id))
-    try {
-      entry(JSON.parse(payload))
-    } catch (e) {
-      entry({ ok: false, error: String(e) })
-    }
+    try { entry(JSON.parse(payload)) } catch (e) { entry({ ok: false, error: String(e) }) }
+  }
+  window.__nativeAsyncResolve = function (id, payload) {
+    const entry = androidPending.get(id)
+    if (!entry) return
+    androidPending.delete(id)
+    try { entry(typeof payload === 'string' ? JSON.parse(payload) : payload) } catch (e) { entry({ ok: false, error: String(e) }) }
   }
 
   function callNative(method, payload) {
     const data = payload || {}
-    if (isAndroid && window.AndroidBridge && typeof window.AndroidBridge.call === 'function') {
+    if (isAndroid && window.AndroidBridge) {
+      if (typeof window.AndroidBridge.callAsync === 'function') {
+        return new Promise(resolve => {
+          const id = 'a' + (androidSeq++)
+          androidPending.set(id, resolve)
+          try {
+            window.AndroidBridge.callAsync(method, JSON.stringify(data), id)
+          } catch (e) {
+            androidPending.delete(id)
+            resolve({ ok: false, error: String(e) })
+          }
+        })
+      }
       try {
         const raw = window.AndroidBridge.call(method, JSON.stringify(data))
         return Promise.resolve(raw ? JSON.parse(raw) : { ok: true })
-      } catch (e) {
-        return Promise.resolve({ ok: false, error: String(e) })
-      }
+      } catch (e) { return Promise.resolve({ ok: false, error: String(e) }) }
     }
     if (isIOS) {
       return new Promise(resolve => {
@@ -34,134 +48,172 @@
         window.webkit.messageHandlers.tavern.postMessage({ method, payload: data, id })
       })
     }
-    // 浏览器预览模式
     return Promise.resolve({ ok: false, error: '请在手机 App 中使用' })
   }
 
   const $ = id => document.getElementById(id)
-  const els = {
-    badge: $('statusBadge'),
-    progressWrap: $('progressWrap'),
-    progressText: $('progressText'),
-    progressPct: $('progressPct'),
-    progressFill: $('progressFill'),
-    statusMessage: $('statusMessage'),
-    btnStart: $('btnStart'),
-    btnStartText: $('btnStartText'),
-    btnOpenBrowser: $('btnOpenBrowser'),
-    btnOpenInApp: $('btnOpenInApp'),
-    btnRefresh: $('btnRefresh'),
-    localUrl: $('localUrl'),
-    dataDir: $('dataDir'),
-    runInfo: $('runInfo'),
-    logBox: $('logBox'),
-    btnPixelTavern: $('btnPixelTavern'),
-    btnPixelBrowser: $('btnPixelBrowser'),
-    btnPixelNewPage: $('btnPixelNewPage'),
-    apiBase: $('apiBase'),
-    apiKey: $('apiKey'),
-    apiModel: $('apiModel'),
-    btnSaveApi: $('btnSaveApi'),
-    btnGetKey: $('btnGetKey'),
-    apiMsg: $('apiMsg'),
-    btnExit: $('btnExit'),
-    toast: $('toast')
-  }
+  const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel))
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+  const fmt = n => new Intl.NumberFormat('zh-CN').format(Number(n) || 0)
+  const maskKey = k => !k ? '未设置' : (k.length <= 10 ? '****' : k.slice(0, 4) + '****' + k.slice(-4))
+  const TAVERN_BASE = 'https://deepseektavern.com/v1'
+  const RECOMMENDED_MODELS = [
+    'deepseek-tavern-v2-pro-ooc',
+    'deepseek-tavern-v2-pro',
+    'deepseek-tavern-v2-pro-low',
+    'deepseek-tavern-v2-pro-xhigh',
+    'deepseek-tavern-v2-pro-xhigh-ooc',
+    'glm-tavern-pro-v2-beta'
+  ]
 
   let toastTimer = null
   function toast(msg) {
-    els.toast.textContent = msg
-    els.toast.classList.add('show')
+    const t = $('toast')
+    if (!t) return
+    t.textContent = msg
+    t.classList.add('show')
     if (toastTimer) clearTimeout(toastTimer)
-    toastTimer = setTimeout(() => els.toast.classList.remove('show'), 2600)
+    toastTimer = setTimeout(() => t.classList.remove('show'), 2800)
+  }
+  function setMsg(node, text, cls) {
+    if (!node) return
+    node.classList.remove('error', 'ok')
+    if (cls) node.classList.add(cls)
+    node.innerHTML = text
+  }
+  function showModal(id) { const m = $(id); if (m) m.classList.add('open') }
+  function hideModal(id) { const m = $(id); if (m) m.classList.remove('open') }
+
+  const state = {
+    tab: 'launch',
+    platform: '',
+    isAndroidUi: isAndroid,
+    status: null,
+    account: null,
+    loggedIn: false,
+    providers: { providers: [], activeId: '' },
+    importedMap: {},
+    existingNames: [],
+    coverCache: new Map(),
+    fullCardCache: {},
+    market: {
+      origin: 'original', page: 1, totalPages: 1, total: 0, sort: 'popular',
+      category: '', series: '', tag: '', nsfw: false, cards: [],
+      metaLoadedFor: '', loading: false, detail: null, lastImport: null
+    },
+    tavernModels: [],
+    versions: { activeVersion: '1.19.1', list: [], importing: false, pendingDelete: '', deleteTimer: null }
   }
 
+  // ───────────────────────── Tabs ─────────────────────────
+  function switchTab(tab) {
+    if (!tab) return
+    state.tab = tab
+    $$('.tab-panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + tab))
+    $$('#bottomNav .nav-item').forEach(b => b.classList.toggle('active', b.getAttribute('data-tab') === tab))
+    window.scrollTo(0, 0)
+    if (tab === 'market' && state.isAndroidUi) {
+      if (!state.market.metaLoadedFor) initMarket()
+      else updateMarketLoginBar()
+    }
+    if (tab === 'api' && state.isAndroidUi) {
+      if (!state.providers.providers.length) refreshProviders()
+      refreshSession()
+    }
+    if (tab === 'versions' && state.isAndroidUi) loadVersions()
+    if (tab === 'launch') refreshStatus()
+  }
+
+  // ───────────────────────── Local SillyTavern ─────────────────────────
+  const launchEls = {
+    badge: $('statusBadge'), progressWrap: $('progressWrap'), progressText: $('progressText'),
+    progressPct: $('progressPct'), progressFill: $('progressFill'), statusMessage: $('statusMessage'),
+    btnStart: $('btnStart'), btnStartText: $('btnStartText'), btnOpenInApp: $('btnOpenInApp'),
+    btnOpenBrowser: $('btnOpenBrowser'), btnRefresh: $('btnRefresh'), localUrl: $('localUrl'),
+    dataDir: $('dataDir'), runInfo: $('runInfo'), logBox: $('logBox')
+  }
   let lastState = null
   let pollTimer = null
   let busyPoll = false
+  let slowTimer = null
 
   function setBadge(text, cls) {
-    els.badge.textContent = text
-    els.badge.className = 'badge ' + cls
+    if (!launchEls.badge) return
+    launchEls.badge.textContent = text
+    launchEls.badge.className = 'badge ' + cls
   }
 
-  function render(state) {
-    if (!state) return
+  function renderLaunch(stateObj) {
+    if (!stateObj) return
     const prev = lastState
-    lastState = state
+    lastState = stateObj
+    const extracting = !!stateObj.extracting
+    const starting = !!stateObj.starting
+    const ready = !!stateObj.ready
+    const running = !!stateObj.running
+    const error = stateObj.error || ''
 
-    const extracting = !!state.extracting
-    const starting = !!state.starting
-    const ready = !!state.ready
-    const running = !!state.running
-    const error = state.error || ''
+    if (stateObj.port) launchEls.localUrl.textContent = `http://127.0.0.1:${stateObj.port}/`
+    if (stateObj.dataDir) launchEls.dataDir.textContent = stateObj.dataDir
+    if (stateObj.logTail) launchEls.logBox.textContent = stateObj.logTail
 
-    if (state.port) els.localUrl.textContent = `http://127.0.0.1:${state.port}/`
-    if (state.dataDir) els.dataDir.textContent = state.dataDir
-    if (state.logTail) els.logBox.textContent = state.logTail
-
-    const pct = Math.max(0, Math.min(100, Number(state.progress) || 0))
+    const pct = Math.max(0, Math.min(100, Number(stateObj.progress) || 0))
     if (extracting) {
-      els.progressWrap.classList.remove('hidden')
-      els.progressText.textContent = state.progressText || '正在解压 SillyTavern 资源…'
-      els.progressPct.textContent = pct + '%'
-      els.progressFill.style.width = pct + '%'
+      launchEls.progressWrap.classList.remove('hidden')
+      launchEls.progressText.textContent = stateObj.progressText || '正在解压 SillyTavern 资源…'
+      launchEls.progressPct.textContent = pct + '%'
+      launchEls.progressFill.style.width = pct + '%'
     } else if (starting) {
-      els.progressWrap.classList.remove('hidden')
-      els.progressText.textContent = state.progressText || '正在启动 SillyTavern…'
-      els.progressPct.textContent = pct > 0 ? pct + '%' : ''
-      els.progressFill.style.width = (pct > 0 ? pct : 12) + '%'
+      launchEls.progressWrap.classList.remove('hidden')
+      launchEls.progressText.textContent = stateObj.progressText || '正在启动 SillyTavern…'
+      launchEls.progressPct.textContent = pct > 0 ? pct + '%' : ''
+      launchEls.progressFill.style.width = (pct > 0 ? pct : 12) + '%'
     } else {
-      els.progressWrap.classList.add('hidden')
+      launchEls.progressWrap.classList.add('hidden')
     }
 
-    els.statusMessage.classList.remove('error', 'ok')
+    launchEls.statusMessage.classList.remove('error', 'ok')
     if (error) {
       setBadge('出错', 'badge-error')
-      els.statusMessage.textContent = error
-      els.statusMessage.classList.add('error')
-      els.btnStart.disabled = false
-      els.btnStartText.textContent = '重试启动本地 SillyTavern'
-      els.btnOpenBrowser.disabled = true
-      els.btnOpenInApp.disabled = true
+      launchEls.statusMessage.textContent = error
+      launchEls.statusMessage.classList.add('error')
+      launchEls.btnStart.disabled = false
+      launchEls.btnStartText.textContent = '重试启动本地 SillyTavern'
+      launchEls.btnOpenInApp.disabled = true
+      launchEls.btnOpenBrowser.disabled = true
     } else if (ready) {
       setBadge('运行中', 'badge-ready')
-      els.statusMessage.textContent = `SillyTavern 已就绪：http://127.0.0.1:${state.port || 11451}/ ，可以打开浏览器开始聊天。`
-      els.statusMessage.classList.add('ok')
-      els.btnStart.disabled = true
-      els.btnStartText.textContent = 'SillyTavern 运行中'
-      els.btnOpenBrowser.disabled = false
-      els.btnOpenInApp.disabled = false
-      els.runInfo.textContent = `运行中 · 端口 ${state.port || 11451}`
-      if (prev && !prev.ready) {
-        toast('SillyTavern 已就绪，可以打开了！')
-      }
+      launchEls.statusMessage.textContent = `SillyTavern 已就绪：http://127.0.0.1:${stateObj.port || 11451}/ 。推荐点击「应用内打开 SillyTavern」开始聊天。`
+      launchEls.statusMessage.classList.add('ok')
+      launchEls.btnStart.disabled = true
+      launchEls.btnStartText.textContent = 'SillyTavern 运行中'
+      launchEls.btnOpenInApp.disabled = false
+      launchEls.btnOpenBrowser.disabled = false
+      launchEls.runInfo.textContent = `运行中 · 端口 ${stateObj.port || 11451}`
+      if (prev && !prev.ready) toast('SillyTavern 已就绪，请点击「应用内打开」')
+      if ($('btnOpenInAppFromApi') && !$('btnOpenInAppFromApi').classList.contains('hidden')) $('btnOpenInAppFromApi').disabled = false
     } else if (extracting || starting) {
       setBadge(extracting ? '解压中' : '启动中', 'badge-busy')
-      els.statusMessage.textContent = extracting
+      launchEls.statusMessage.textContent = extracting
         ? '首次启动正在解压内置 SillyTavern 资源，请保持应用在前台并耐心等待…'
-        : (state.progressText || '正在启动 SillyTavern（首次会编译前端依赖，可能需要几十秒）…')
-      els.btnStart.disabled = true
-      els.btnStartText.textContent = extracting ? '正在解压资源…' : '正在启动 SillyTavern…'
-      els.btnOpenBrowser.disabled = true
-      els.btnOpenInApp.disabled = true
-      els.runInfo.textContent = extracting ? '解压资源中' : '启动中'
+        : (stateObj.progressText || '正在启动 SillyTavern（首次会编译前端依赖，可能需要几十秒）…')
+      launchEls.btnStart.disabled = true
+      launchEls.btnStartText.textContent = extracting ? '正在解压资源…' : '正在启动 SillyTavern…'
+      launchEls.btnOpenInApp.disabled = true
+      launchEls.btnOpenBrowser.disabled = true
+      launchEls.runInfo.textContent = extracting ? '解压资源中' : '启动中'
     } else {
       setBadge('未启动', 'badge-idle')
-      if (!prev || prev.ready || prev.error) {
-        els.statusMessage.textContent = '点击下方按钮启动内置 SillyTavern。'
-      } else if (!els.statusMessage.textContent) {
-        els.statusMessage.textContent = '点击下方按钮启动内置 SillyTavern。'
-      }
-      els.btnStart.disabled = false
-      els.btnStartText.textContent = running ? '继续启动本地 SillyTavern' : '启动本地 SillyTavern'
-      els.btnOpenBrowser.disabled = !running
-      els.btnOpenInApp.disabled = !running
-      els.runInfo.textContent = running ? '运行中（等待就绪）' : '未启动'
+      if (!prev || prev.ready || prev.error) launchEls.statusMessage.textContent = '点击下方按钮启动内置 SillyTavern。'
+      else if (!launchEls.statusMessage.textContent) launchEls.statusMessage.textContent = '点击下方按钮启动内置 SillyTavern。'
+      launchEls.btnStart.disabled = false
+      launchEls.btnStartText.textContent = running ? '继续启动本地 SillyTavern' : '启动本地 SillyTavern'
+      launchEls.btnOpenInApp.disabled = !running
+      launchEls.btnOpenBrowser.disabled = !running
+      launchEls.runInfo.textContent = running ? '运行中（等待就绪）' : '未启动'
     }
 
-    if (!state.busy && !extracting && !starting) {
-      // 保持轻量轮询：就绪后放慢，未启动/出错时停止高频轮询
+    if (!stateObj.busy && !extracting && !starting) {
       if (ready || !running) stopPolling()
       else scheduleSlowPoll()
     }
@@ -172,25 +224,20 @@
     busyPoll = true
     try {
       const st = await callNative('getStatus', {})
-      if (st && st.ok !== false) render(st.state || st)
-    } catch (e) {
-      // ignore transient errors
-    } finally {
-      busyPoll = false
-    }
+      if (st && st.ok !== false) {
+        const s = st.state || st
+        applyPlatform(s.platform || '')
+        renderLaunch(s)
+      }
+    } catch (e) {} finally { busyPoll = false }
   }
-
   function startPolling(interval) {
     stopPolling()
     pollTimer = setInterval(pollStatus, interval || 700)
   }
   function stopPolling() {
-    if (pollTimer) {
-      clearInterval(pollTimer)
-      pollTimer = null
-    }
+    if (pollTimer) { clearInterval(pollTimer); pollTimer = null }
   }
-  let slowTimer = null
   function scheduleSlowPoll() {
     if (slowTimer) return
     slowTimer = setTimeout(() => {
@@ -199,92 +246,1057 @@
       if (lastState && lastState.running && !lastState.ready) scheduleSlowPoll()
     }, 2500)
   }
-
-  async function refresh() {
+  async function refreshStatus() {
     const st = await callNative('getStatus', {})
     if (st && st.ok !== false) {
-      const state = st.state || st
-      render(state)
-      if (state.busy || state.extracting || state.starting) startPolling(700)
+      const s = st.state || st
+      applyPlatform(s.platform || '')
+      renderLaunch(s)
+      if (s.busy || s.extracting || s.starting) startPolling(700)
     } else {
       toast(st && st.error ? st.error : '无法连接原生桥接')
     }
   }
 
-  els.btnStart.addEventListener('click', async () => {
-    els.btnStart.disabled = true
-    els.statusMessage.classList.remove('error', 'ok')
-    els.statusMessage.textContent = '正在启动本地 SillyTavern…'
-    const res = await callNative('startTavern', {})
-    if (res && res.ok === false) {
-      toast(res.error || '启动失败')
-      els.btnStart.disabled = false
+  function applyPlatform(platform) {
+    if (!platform || state.platform === platform) return
+    state.platform = platform
+    if (platform === 'ios') {
+      state.isAndroidUi = false
+      $('iosMarketNotice').classList.remove('hidden')
+      $('marketApp').classList.add('hidden')
+      $('accountCard').classList.add('hidden')
+      $('tavernModelCard').classList.add('hidden')
+      $('providersCard').classList.add('hidden')
+      $('iosApiNotice').classList.remove('hidden')
+      $('iosApiFallback').classList.remove('hidden')
+      $('iosVersionNotice').classList.remove('hidden')
+      $('versionApp').classList.add('hidden')
+    } else {
+      state.isAndroidUi = isAndroid || platform === 'android'
+    }
+  }
+
+  // ───────────────────────── Account & API ─────────────────────────
+  function syncTavernFromAccount() {
+    const prow = state.providers.providers.find(p => p.id === 'deepseek_tavern')
+    if (state.loggedIn && prow) {
+      $('tavernLocked').classList.add('hidden')
+      $('tavernUnlocked').classList.remove('hidden')
+      $('tavernBadge').textContent = '已登录'
+      $('tavernBadge').className = 'badge badge-ready'
+    } else {
+      $('tavernLocked').classList.remove('hidden')
+      $('tavernUnlocked').classList.add('hidden')
+      $('tavernBadge').textContent = '未登录'
+      $('tavernBadge').className = 'badge badge-idle'
+    }
+    $('launchApiHint').textContent = state.loggedIn ? '已登录像素酒馆，可直接选择模型并应用到 SillyTavern' : '登录像素酒馆自动配置，或添加多个 API 供应商'
+    updateMarketLoginBar()
+  }
+
+  function renderAccount() {
+    const acc = state.account || {}
+    const logged = !!state.loggedIn
+    $('accountBadge').textContent = logged ? '已登录' : '未登录'
+    $('accountBadge').className = 'badge ' + (logged ? 'badge-ready' : 'badge-idle')
+    $('loginForm').classList.toggle('hidden', logged)
+    $('accountInfo').classList.toggle('hidden', !logged)
+    if (logged) {
+      $('acctName').textContent = acc.display_name || acc.username || '已登录'
+      const parts = []
+      if (acc.username) parts.push('@' + acc.username)
+      if (acc.balance_usd !== undefined) parts.push('余额 $' + Number(acc.balance_usd).toFixed(2))
+      $('acctSub').textContent = parts.join(' · ') || '像素酒馆账号'
+      $('acctKey').textContent = acc.api_key_masked || '未获取'
+    }
+    syncTavernFromAccount()
+  }
+
+  async function refreshSession(showMsg) {
+    if (!state.isAndroidUi) return
+    const res = await callNative('ptSessionStatus', {})
+    if (res && res.ok) {
+      state.account = res.account || {}
+      state.loggedIn = !!state.account.logged_in
+      renderAccount()
+      if (state.loggedIn && !state.tavernModels.length) loadTavernModels(false)
+      if (showMsg && !state.loggedIn) toast('请先登录像素酒馆账号')
+    }
+  }
+
+  async function doLogin() {
+    const username = ($('ptUsername').value || '').trim()
+    const password = $('ptPassword').value || ''
+    if (!username || !password) { toast('请输入像素酒馆账号和密码'); return }
+    const btn = $('btnPtLogin')
+    btn.disabled = true
+    setMsg($('ptLoginMsg'), '<span class="spinner"></span>正在登录像素酒馆并获取 API 密钥…')
+    const res = await callNative('ptLogin', { username, password })
+    btn.disabled = false
+    if (!res || res.ok === false) {
+      setMsg($('ptLoginMsg'), esc((res && res.error) || '登录失败'), 'error')
+      toast((res && res.error) || '登录失败')
       return
     }
-    if (res && res.state) render(res.state)
-    startPolling(700)
-    setTimeout(refresh, 900)
-  })
+    $('ptPassword').value = ''
+    const msg = res.message || '登录成功'
+    setMsg($('ptLoginMsg'), esc(msg) + '。请在下方选择模型并应用到 SillyTavern。', 'ok')
+    toast('登录成功')
+    await refreshSession(false)
+    await refreshProviders()
+    await loadTavernModels(true)
+    syncTavernFromAccount()
+    // 自动尝试应用默认/当前模型（与桌面端登录后自动配置一致）
+    await applyTavernModel(true)
+  }
 
-  els.btnOpenBrowser.addEventListener('click', async () => {
-    const res = await callNative('openTavernBrowser', {})
-    if (res && res.ok === false) toast(res.error || '打开浏览器失败')
-  })
-  els.btnOpenInApp.addEventListener('click', async () => {
+  async function doLogout() {
+    await callNative('ptLogout', {})
+    state.account = null
+    state.loggedIn = false
+    renderAccount()
+    toast('已退出像素酒馆账号')
+  }
+
+  function fillModelSelect(models) {
+    const sel = $('tavernModelSelect')
+    if (!sel) return
+    const prow = state.providers.providers.find(p => p.id === 'deepseek_tavern')
+    const currentModel = (prow && prow.model) || 'deepseek-tavern-v2-pro-ooc'
+    const ordered = []
+    const push = m => { if (m && !ordered.includes(m)) ordered.push(m) }
+    RECOMMENDED_MODELS.forEach(push)
+    if (currentModel) push(currentModel)
+    ;(models || []).forEach(push)
+    sel.innerHTML = ordered.map(m => {
+      const label = m === 'deepseek-tavern-v2-pro-ooc' ? m + '（推荐 · OOC 破限）'
+        : m === 'glm-tavern-pro-v2-beta' ? m + '（GLM Tavern Beta）' : m
+      return `<option value="${esc(m)}">${esc(label)}</option>`
+    }).join('')
+    if (ordered.includes(currentModel)) sel.value = currentModel
+    else if (ordered.length) sel.value = ordered[0]
+  }
+
+  async function loadTavernModels(force) {
+    if (!state.isAndroidUi) return
+    if (!state.loggedIn && !force) { fillModelSelect([]); return }
+    let models = []
+    if (force || !state.tavernModels.length) {
+      $('tavernApplyMsg').innerHTML = '<span class="spinner"></span>正在获取酒馆专属大模型列表…'
+      const res = await callNative('ptFetchProviderModels', { id: 'deepseek_tavern' })
+      if (res && res.ok && Array.isArray(res.models)) {
+        models = res.models
+        state.tavernModels = models
+      } else if (res && res.error) {
+        // 使用内置推荐列表，不阻断
+        models = []
+      }
+    } else {
+      models = state.tavernModels
+    }
+    fillModelSelect(models)
+    if (state.loggedIn) {
+      setMsg($('tavernApplyMsg'), '已加载 ' + $('tavernModelSelect').options.length + ' 个可选模型。选择模型后点击「应用此模型到 SillyTavern」；应用后建议使用「应用内打开」查看。', '')
+    }
+  }
+
+  async function applyTavernModel(silent) {
+    if (!state.loggedIn) { toast('请先登录像素酒馆账号'); return }
+    const model = $('tavernModelSelect').value || 'deepseek-tavern-v2-pro-ooc'
+    const prow = state.providers.providers.find(p => p.id === 'deepseek_tavern')
+    if (!prow) { toast('未找到酒馆专属大模型供应商，请重新登录'); return }
+    const btn = $('btnApplyTavern')
+    btn.disabled = true
+    if (!silent) setMsg($('tavernApplyMsg'), '<span class="spinner"></span>正在写入 SillyTavern 配置…')
+    const updated = Object.assign({}, prow, { model, format: 'openai', baseUrl: prow.baseUrl || TAVERN_BASE, name: prow.name || '酒馆专属大模型' })
+    const saveRes = await callNative('ptSaveProvider', { provider: updated })
+    if (!saveRes || saveRes.ok === false) {
+      btn.disabled = false
+      setMsg($('tavernApplyMsg'), esc((saveRes && saveRes.error) || '保存供应商失败'), 'error')
+      if (!silent) toast((saveRes && saveRes.error) || '保存失败')
+      return
+    }
+    const res = await callNative('ptApplyProvider', { id: 'deepseek_tavern' })
+    btn.disabled = false
+    if (res && res.ok) {
+      const msg = res.message || ('已应用模型 ' + model + ' 到 SillyTavern。请使用「应用内打开 SillyTavern」查看效果；浏览器打开可能因本地存储隔离导致配置不生效。')
+      setMsg($('tavernApplyMsg'), esc(msg), 'ok')
+      const openBtn = $('btnOpenInAppFromApi')
+      openBtn.classList.remove('hidden')
+      openBtn.disabled = !(lastState && lastState.ready)
+      $('ptAcctMsg').textContent = '当前模型：' + model + ' 已写入 SillyTavern'
+      $('ptAcctMsg').className = 'status-message ok'
+      await refreshProviders()
+      if (!silent) toast('已应用到 SillyTavern')
+    } else {
+      const err = (res && res.error) || '应用失败'
+      setMsg($('tavernApplyMsg'), esc(err) + (err.indexOf('尚未初始化') >= 0 ? '。请先到「启动」页启动一次本地 SillyTavern，然后回来点击应用。' : ''), 'error')
+      if (!silent) toast(err)
+    }
+  }
+
+  function formatLabel(f) {
+    return ({ openai: 'OpenAI Chat', responses: 'OpenAI Responses', anthropic: 'Anthropic', google: 'Google Gemini' })[f] || f || 'OpenAI'
+  }
+
+  async function refreshProviders() {
+    if (!state.isAndroidUi) return
+    const res = await callNative('ptListProviders', {})
+    if (res && Array.isArray(res.providers)) {
+      state.providers = { providers: res.providers, activeId: res.activeId || '' }
+      renderProviders()
+      syncTavernFromAccount()
+      if (state.loggedIn) fillModelSelect(state.tavernModels)
+    }
+  }
+
+  function renderProviders() {
+    const list = $('providerList')
+    if (!list) return
+    const arr = state.providers.providers || []
+    if (!arr.length) {
+      list.innerHTML = '<div class="status-message">还没有配置供应商，点击下方按钮添加。</div>'
+      return
+    }
+    list.innerHTML = arr.map(p => {
+      const active = p.id === state.providers.activeId
+      return `<div class="provider-item ${active ? 'active' : ''}" data-pid="${esc(p.id)}">
+        <div class="provider-top">
+          <b>${esc(p.name || p.id)}</b>
+          <span class="fmt-badge">${esc(formatLabel(p.format))}</span>
+          ${active ? '<span class="active-badge">当前使用</span>' : ''}
+        </div>
+        <div class="provider-meta"><b>URL：</b>${esc(p.baseUrl || '-')}</div>
+        <div class="provider-meta"><b>模型：</b>${esc(p.model || '-')}</div>
+        <div class="provider-meta"><b>Key：</b>${esc(maskKey(p.apiKey || ''))}</div>
+        <div class="provider-actions">
+          ${active ? '' : `<button class="btn btn-ghost btn-xs" data-pact="active" data-pid="${esc(p.id)}">设为当前</button>`}
+          <button class="btn btn-gold btn-xs" data-pact="apply" data-pid="${esc(p.id)}">应用到 SillyTavern</button>
+          <button class="btn btn-ghost btn-xs" data-pact="edit" data-pid="${esc(p.id)}">编辑</button>
+          ${p.id === 'deepseek_tavern' ? '' : `<button class="btn btn-danger-ghost btn-xs" data-pact="delete" data-pid="${esc(p.id)}">删除</button>`}
+        </div>
+      </div>`
+    }).join('')
+  }
+
+  async function onProviderAction(act, id) {
+    const p = state.providers.providers.find(x => x.id === id)
+    if (!p) return
+    if (act === 'active') {
+      const res = await callNative('ptSetActiveProvider', { id })
+      if (res && res.ok) { await refreshProviders(); setMsg($('providerMsg'), '已将「' + esc(p.name) + '」设为当前供应商。可点击「应用到 SillyTavern」写入配置。', 'ok'); toast('已设为当前供应商') }
+      else toast((res && res.error) || '切换失败')
+    } else if (act === 'apply') {
+      setMsg($('providerMsg'), '<span class="spinner"></span>正在应用「' + esc(p.name) + '」到 SillyTavern…')
+      const res = await callNative('ptApplyProvider', { id })
+      if (res && res.ok) {
+        setMsg($('providerMsg'), esc(res.message || '已应用。请使用「应用内打开 SillyTavern」查看；浏览器打开可能不生效。'), 'ok')
+        toast('已应用到 SillyTavern')
+        const openBtn = $('btnOpenInAppFromApi')
+        if (openBtn) { openBtn.classList.remove('hidden'); openBtn.disabled = !(lastState && lastState.ready) }
+        await refreshProviders()
+      } else {
+        let msg = (res && res.error) || '应用失败'
+        if (msg.indexOf('尚未初始化') >= 0) msg += '。请先到「启动」页启动一次本地 SillyTavern。'
+        setMsg($('providerMsg'), esc(msg), 'error')
+        toast('应用失败')
+      }
+    } else if (act === 'edit') {
+      openProviderModal(p)
+    } else if (act === 'delete') {
+      const res = await callNative('ptDeleteProvider', { id })
+      if (res && res.ok) { await refreshProviders(); toast('已删除供应商') }
+      else toast((res && res.error) || '删除失败')
+    }
+  }
+
+  let editingProviderId = ''
+  function openProviderModal(p) {
+    editingProviderId = p ? p.id : ''
+    $('providerModalTitle').textContent = p ? '编辑 API 供应商' : '添加 API 供应商'
+    $('providerId').value = p ? p.id : ''
+    $('providerName').value = p ? (p.name || '') : ''
+    $('providerFormat').value = p ? (p.format || 'openai') : 'openai'
+    $('providerBaseUrl').value = p ? (p.baseUrl || '') : 'https://'
+    $('providerApiKey').value = ''
+    $('providerApiKey').placeholder = p ? '已保存（留空保持不变）' : 'sk-...'
+    $('providerModel').value = p ? (p.model || '') : ''
+    $('providerModelOptions').innerHTML = ''
+    setMsg($('providerFormMsg'), p ? '留空 API Key 将保留已保存的密钥。点击「测试连接 / 获取模型」可验证并获取模型列表。' : '支持 OpenAI Chat Completions / Responses / Anthropic / Google Gemini。填写完成后可先测试连接。', '')
+    showModal('providerModal')
+  }
+
+  function readProviderForm() {
+    return {
+      id: $('providerId').value || '',
+      name: ($('providerName').value || '').trim(),
+      format: $('providerFormat').value || 'openai',
+      baseUrl: ($('providerBaseUrl').value || '').trim(),
+      apiKey: ($('providerApiKey').value || '').trim(),
+      model: ($('providerModel').value || '').trim()
+    }
+  }
+
+  async function providerFetchModels() {
+    const f = readProviderForm()
+    if (!f.baseUrl || f.baseUrl === 'https://') { toast('请填写 API 地址'); return }
+    let payload
+    if (f.id && !f.apiKey) payload = { id: f.id }
+    else payload = { provider: { name: f.name || 'test', format: f.format, baseUrl: f.baseUrl, apiKey: f.apiKey, model: f.model } }
+    setMsg($('providerFormMsg'), '<span class="spinner"></span>正在连接并获取模型列表…')
+    const res = await callNative('ptFetchProviderModels', payload)
+    if (res && res.ok) {
+      const models = res.models || []
+      $('providerModelOptions').innerHTML = models.map(m => `<option value="${esc(m)}"></option>`).join('')
+      if (!f.model && models.length) $('providerModel').value = models[0]
+      setMsg($('providerFormMsg'), `连接成功，获取到 ${models.length} 个模型。可以从模型输入框的候选列表中选择，或手动填写模型名。`, 'ok')
+      toast('连接成功')
+    } else {
+      setMsg($('providerFormMsg'), esc((res && res.error) || '连接失败'), 'error')
+      toast((res && res.error) || '连接失败')
+    }
+  }
+
+  async function providerSave() {
+    const f = readProviderForm()
+    if (!f.name) { toast('请填写供应商名称'); return }
+    if (!f.baseUrl || f.baseUrl === 'https://') { toast('请填写 API 地址'); return }
+    if (!f.model) { toast('请填写模型名称'); return }
+    const provider = Object.assign({}, f, { keepKey: !!editingProviderId })
+    if (!provider.id) delete provider.id
+    const res = await callNative('ptSaveProvider', { provider })
+    if (res && res.ok) {
+      hideModal('providerModal')
+      await refreshProviders()
+      toast('供应商已保存')
+      setMsg($('providerMsg'), '供应商「' + esc(f.name) + '」已保存。可点击「应用到 SillyTavern」，应用后建议使用「应用内打开」查看效果。', 'ok')
+    } else {
+      setMsg($('providerFormMsg'), esc((res && res.error) || '保存失败'), 'error')
+      toast((res && res.error) || '保存失败')
+    }
+  }
+
+  async function iosSaveApi() {
+    const baseUrl = ($('iosApiBase').value || '').trim()
+    const apiKey = ($('iosApiKey').value || '').trim()
+    const model = ($('iosApiModel').value || '').trim()
+    if (!baseUrl || !apiKey) { toast('请填写 API 地址和 API Key'); return }
+    setMsg($('iosApiMsg'), '正在写入本地 SillyTavern 配置…')
+    const res = await callNative('configureApi', { baseUrl, apiKey, model })
+    if (res && res.ok) { setMsg($('iosApiMsg'), esc(res.message || '已写入'), 'ok'); toast('API 配置已写入') }
+    else { setMsg($('iosApiMsg'), esc((res && res.error) || '写入失败'), 'error'); toast((res && res.error) || '写入失败') }
+  }
+
+  // ───────────────────────── Market ─────────────────────────
+  function updateMarketLoginBar() {
+    const bar = $('marketLoginBar')
+    if (!bar) return
+    if (state.loggedIn) {
+      bar.classList.add('online')
+      $('marketLoginText').textContent = '已登录：' + ((state.account && (state.account.display_name || state.account.username)) || '像素酒馆账号') + '，可浏览并一键导入角色卡'
+      $('btnMarketGoLogin').classList.add('hidden')
+    } else {
+      bar.classList.remove('online')
+      $('marketLoginText').textContent = '未登录像素酒馆账号：可先浏览，导入角色卡前请先登录。'
+      $('btnMarketGoLogin').classList.remove('hidden')
+    }
+  }
+
+  function normName(s) {
+    return String(s || '').toLowerCase().replace(/[\s·・.,，。:：;；!！?？'"“”‘’()（）\[\]【】_\-—~]/g, '')
+  }
+  function isCardImported(card) {
+    if (!card) return false
+    if (state.importedMap && state.importedMap[card.slug]) return true
+    const n = normName(card.name)
+    if (!n) return false
+    return (state.existingNames || []).some(x => { const nx = normName(x); return nx === n || nx === n + 'characterbook' })
+  }
+
+  async function loadImported() {
+    if (!state.isAndroidUi) return
+    const res = await callNative('ptMarketImportedMap', {})
+    if (res && res.ok) state.importedMap = res.map || {}
+    const res2 = await callNative('ptMarketExistingCharacters', {})
+    if (res2 && res2.ok) state.existingNames = res2.characters || []
+  }
+
+  async function loadMeta() {
+    if (!state.isAndroidUi) return
+    const origin = state.market.origin
+    const nsfw = state.market.nsfw
+    state.market.metaLoadedFor = origin + '|' + (nsfw ? '1' : '0')
+    const fill = (sel, items, placeholder) => {
+      const node = $(sel)
+      if (!node) return
+      const cur = node.value
+      node.innerHTML = `<option value="">${esc(placeholder)}</option>` + (items || []).map(it => `<option value="${esc(it.name)}">${esc(it.name)}${it.count != null ? ' (' + it.count + ')' : ''}</option>`).join('')
+      if (Array.from(node.options).some(o => o.value === cur)) node.value = cur
+      else node.value = ''
+    }
+    try {
+      const [cat, ser, tag] = await Promise.all([
+        callNative('ptMarketMeta', { kind: 'categories', origin, nsfw }),
+        callNative('ptMarketMeta', { kind: 'series', origin, nsfw }),
+        callNative('ptMarketMeta', { kind: 'tags', origin, nsfw })
+      ])
+      fill('marketCategory', cat && cat.categories ? cat.categories : [], '全部分类')
+      fill('marketSeries', ser && ser.series ? ser.series : [], '全部系列')
+      fill('marketTag', tag && tag.tags ? (tag.tags || []).slice(0, 60) : [], '全部标签')
+    } catch (e) {}
+  }
+
+  async function initMarket() {
+    if (!state.isAndroidUi) return
+    updateMarketLoginBar()
+    await loadImported()
+    await loadMeta()
+    await loadMarket(1)
+  }
+
+  async function loadMarket(page) {
+    if (!state.isAndroidUi) return
+    const m = state.market
+    m.loading = true
+    const status = $('marketStatus')
+    status.className = 'status-message'
+    status.innerHTML = '<span class="spinner"></span>正在加载角色卡集市…'
+    const res = await callNative('ptMarketList', {
+      page: page || 1, origin: m.origin, sort: m.sort, category: m.category || '',
+      tag: m.tag || '', series: m.series || '', nsfw: m.nsfw
+    })
+    m.loading = false
+    if (!res || res.error || res.success === false) {
+      status.className = 'status-message error'
+      status.textContent = (res && (res.error || res.message)) || '加载角色卡集市失败，请检查网络后重试'
+      $('marketGrid').innerHTML = ''
+      return
+    }
+    m.cards = Array.isArray(res.cards) ? res.cards : []
+    m.page = res.page || page || 1
+    m.total = res.total || 0
+    m.totalPages = res.total_pages || 1
+    renderMarket()
+  }
+
+  function renderMarket() {
+    const m = state.market
+    const q = ($('marketSearch').value || '').trim().toLowerCase()
+    const cards = m.cards.filter(c => {
+      if (!q) return true
+      return (c.name || '').toLowerCase().includes(q) || (c.author || '').toLowerCase().includes(q) ||
+        (c.description || '').toLowerCase().includes(q) ||
+        (Array.isArray(c.tags) && c.tags.some(t => String(t).toLowerCase().includes(q)))
+    })
+    const grid = $('marketGrid')
+    const status = $('marketStatus')
+    if (!cards.length) {
+      grid.innerHTML = ''
+      status.className = 'status-message'
+      status.textContent = q ? '当前页没有匹配「' + q + '」的角色卡，可尝试清空搜索或翻页。' : '没有找到角色卡'
+    } else {
+      status.className = 'status-message ok'
+      status.textContent = `共 ${fmt(m.total)} 张${m.origin === 'public' ? '公开' : '原创'}角色卡 · 第 ${m.page} / ${m.totalPages} 页` + (q ? ` · 当前页筛选 ${cards.length} 张` : '')
+      grid.innerHTML = cards.map(c => {
+        const imported = isCardImported(c)
+        const blur = c.nsfw && !m.nsfw
+        const tags = (c.tags || []).slice(0, 3).map(t => `<span>${esc(t)}</span>`).join('')
+        const cover = state.coverCache.get(c.preview_url) || ''
+        return `<article class="m-card-item" data-slug="${esc(c.slug)}">
+          <div class="m-cover ${blur ? 'blur' : ''}">
+            <div class="cover-emoji">🃏</div>
+            <img data-cover="${esc(c.preview_url || '')}" data-slug="${esc(c.slug)}" class="${cover ? 'loaded' : ''}" ${cover ? `src="${cover}"` : ''} alt="${esc(c.name)}" />
+            ${imported ? '<span class="m-flag imported">已导入</span>' : ''}
+            ${c.nsfw ? '<span class="m-nsfw">NSFW</span>' : ''}
+          </div>
+          <div class="m-info">
+            <h4>${esc(c.name || c.slug)}</h4>
+            <p class="m-author">${esc(c.author || '匿名')} · ↓ ${fmt(c.download_count || 0)}</p>
+            <div class="m-tags">${tags}</div>
+            <p class="m-desc">${esc(c.description || '')}</p>
+          </div>
+        </article>`
+      }).join('')
+      loadCovers()
+    }
+    $('marketPageInfo').textContent = `第 ${m.page} / ${m.totalPages} 页`
+    $('marketPrev').disabled = m.page <= 1
+    $('marketNext').disabled = m.page >= m.totalPages
+    bindCoverClicks(grid)
+  }
+
+  // image cover queue with limited concurrency
+  let coverJobs = []
+  let coverRunning = 0
+  let coverBound = false
+  function bindCoverClicks(grid) {
+    if (coverBound) return
+    coverBound = true
+    grid.addEventListener('click', e => {
+      const item = e.target.closest('.m-card-item')
+      if (!item) return
+      const slug = item.getAttribute('data-slug')
+      const card = state.market.cards.find(c => c.slug === slug)
+      if (card) openCardDetail(card)
+    })
+  }
+  function loadCovers() {
+    $$('#marketGrid img[data-cover]').forEach(img => {
+      const url = img.getAttribute('data-cover')
+      if (!url) return
+      const cached = state.coverCache.get(url)
+      if (cached) { img.src = cached; img.classList.add('loaded'); img.removeAttribute('data-cover'); return }
+      if (img.getAttribute('data-queued')) return
+      img.setAttribute('data-queued', '1')
+      coverJobs.push({ img, url })
+    })
+    pumpCovers()
+  }
+  function pumpCovers() {
+    while (coverRunning < 3 && coverJobs.length) {
+      const job = coverJobs.shift()
+      coverRunning++
+      const run = async () => {
+        const res = await callNative('ptFetchImage', { url: job.url })
+        if (res && res.ok && res.dataUrl) {
+          state.coverCache.set(job.url, res.dataUrl)
+          job.img.src = res.dataUrl
+          job.img.classList.add('loaded')
+        }
+        job.img.removeAttribute('data-cover')
+      }
+      run().catch(() => {}).finally(() => { coverRunning--; pumpCovers() })
+    }
+  }
+
+  function getCoverInto(imgEl, url) {
+    if (!imgEl || !url) return
+    const cached = state.coverCache.get(url)
+    if (cached) { imgEl.src = cached; imgEl.classList.add('loaded'); return }
+    callNative('ptFetchImage', { url }).then(res => {
+      if (res && res.ok && res.dataUrl) { state.coverCache.set(url, res.dataUrl); imgEl.src = res.dataUrl; imgEl.classList.add('loaded') }
+    }).catch(() => {})
+  }
+
+  async function openCardDetail(card) {
+    state.market.detail = { card, data: null, loading: true, error: '', importing: false, unimporting: false, downloading: false, imported: isCardImported(card) }
+    state.market.lastImport = null
+    showModal('detailModal')
+    renderDetail()
+    const res = await callNative('ptMarketDetail', { slug: card.slug, nsfw: state.market.nsfw || !!card.nsfw })
+    const d = state.market.detail
+    if (!d || !d.card || d.card.slug !== card.slug) return
+    if (res && res.card) { d.data = res.card; d.loading = false }
+    else { d.loading = false; d.error = (res && (res.error || res.message)) || '读取详情失败' }
+    renderDetail()
+  }
+
+  function renderDetail() {
+    const d = state.market.detail
+    const wrap = $('detailContent')
+    if (!d) { wrap.innerHTML = ''; return }
+    const c = d.card
+    const info = d.data || c
+    const counts = (d.data && d.data.resource_counts) || c.resource_counts || null
+    const imported = d.imported || isCardImported(c)
+    const nsfw = d.nsfw || c.nsfw || state.market.nsfw
+    const coverCached = state.coverCache.get(c.preview_url) || ''
+    let chips = ''
+    if (counts) {
+      const parts = []
+      if (counts.worldbook) parts.push(`📖 世界书 ${counts.worldbook}`)
+      if (counts.regex) parts.push(`🧩 正则 ${counts.regex}`)
+      if (counts.preset) parts.push(`🎛️ 预设 ${counts.preset}`)
+      if (parts.length) chips = `<div class="resource-chips">${parts.map(p => `<span>${esc(p)}</span>`).join('')}</div>`
+    }
+    let resultHtml = ''
+    if (d.error) resultHtml = `<div class="status-message error">${esc(d.error)}</div>`
+    if (state.market.lastImport && state.market.lastImport.slug === c.slug) {
+      const li = state.market.lastImport
+      const warnings = (li.warnings || []).join('；')
+      resultHtml = `<div class="status-message ok">${esc(li.message || '导入成功')}${warnings ? '<br>提示：' + esc(warnings) : ''}</div>
+        ${lastState && lastState.ready ? '<button class="btn btn-primary btn-main" id="detailOpenStBtn">📱 应用内打开 SillyTavern 查看角色卡</button>' : ''}`
+    }
+    wrap.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <span class="badge ${imported ? 'badge-ready' : 'badge-idle'}">${imported ? '已导入' : '未导入'}</span>
+        <button class="sheet-close" data-close="detailModal">✕</button>
+      </div>
+      <div class="detail-hero">
+        <div class="detail-cover"><img id="detailCoverImg" alt="${esc(c.name)}" class="${coverCached ? 'loaded' : ''}" ${coverCached ? `src="${coverCached}"` : ''} /></div>
+        <div>
+          <div class="detail-title">${esc(c.name || c.slug)}</div>
+          <div class="detail-sub">
+            作者：${esc(c.author || '匿名')}<br/>
+            来源：${c.origin === 'public' ? '公开角色卡' : '原创角色卡'}${c.series ? ' · 系列：' + esc(c.series) : ''}<br/>
+            下载：${fmt(c.download_count || 0)}${c.avg_rating ? ' · 评分：' + Number(c.avg_rating).toFixed(1) : ''}${c.nsfw ? ' · NSFW' : ''}
+          </div>
+          <div class="m-tags" style="margin-top:6px;">${(c.tags || []).map(t => `<span>${esc(t)}</span>`).join('')}</div>
+        </div>
+      </div>
+      ${chips}
+      <div class="detail-desc">${esc(c.description || info.description || '暂无简介')}</div>
+      ${d.loading ? '<div class="status-message"><span class="spinner"></span>正在读取角色卡详情…</div>' : ''}
+      ${imported ? '' : `<div class="import-opts">
+        <label><input type="checkbox" id="impCard" checked /> 角色卡 PNG</label>
+        <label><input type="checkbox" id="impWorld" checked /> 世界书</label>
+        <label><input type="checkbox" id="impRegex" checked /> 正则</label>
+        <label><input type="checkbox" id="impPreset" checked /> 预设</label>
+      </div>`}
+      <div class="detail-actions">
+        ${imported
+          ? `<div class="btn-row two">
+               <button class="btn btn-danger-ghost" id="detailUnimportBtn" ${d.unimporting ? 'disabled' : ''}>${d.unimporting ? '处理中…' : '取消导入'}</button>
+               <button class="btn btn-ghost" id="detailFullBtn">查看全部介绍</button>
+             </div>`
+          : `<button class="btn btn-primary btn-main" id="detailImportBtn" ${d.importing || d.loading ? 'disabled' : ''}>${d.importing ? '正在导入…' : '⬇ 一键导入到 SillyTavern'}</button>
+             <div class="btn-row two">
+               <button class="btn btn-ghost" id="detailFullBtn" ${d.loading ? 'disabled' : ''}>查看全部介绍</button>
+               <button class="btn btn-ghost" id="detailDownloadBtn" ${d.downloading ? 'disabled' : ''}>${d.downloading ? '下载中…' : '下载 PNG + JSON'}</button>
+             </div>`}
+        ${imported ? `<button class="btn btn-ghost btn-sm" id="detailDownloadBtn" ${d.downloading ? 'disabled' : ''}>${d.downloading ? '下载中…' : '下载 PNG + JSON'}</button>` : ''}
+      </div>
+      <div class="detail-result" id="detailResult">${resultHtml}</div>
+      ${imported ? '' : `<div class="open-hint" style="margin-top:10px;">导入后需要在 SillyTavern 中刷新前端（在应用内打开后下拉刷新页面）才能看到新的角色卡。</div>`}
+    `
+    const coverImg = $('detailCoverImg')
+    if (coverImg && !coverCached && c.preview_url) getCoverInto(coverImg, c.preview_url)
+    const imp = $('detailImportBtn')
+    if (imp) imp.onclick = () => doMarketImport()
+    const uni = $('detailUnimportBtn')
+    if (uni) uni.onclick = () => doMarketUnimport()
+    const full = $('detailFullBtn')
+    if (full) full.onclick = () => openFullIntro()
+    const dl = $('detailDownloadBtn')
+    if (dl) dl.onclick = () => doMarketDownload()
+    const ost = $('detailOpenStBtn')
+    if (ost) ost.onclick = () => openTavernInApp()
+  }
+
+  async function doMarketImport() {
+    const d = state.market.detail
+    if (!d) return
+    if (!state.loggedIn) {
+      setMsg($('detailResult'), '导入角色卡前需要先登录像素酒馆账号。<br/><button class="btn btn-gold btn-sm" id="detailLoginBtn" style="margin-top:6px;">去登录</button>', 'error')
+      const lb = $('detailLoginBtn')
+      if (lb) lb.onclick = () => { hideModal('detailModal'); switchTab('api') }
+      return
+    }
+    const opts = {
+      card: $('impCard') ? $('impCard').checked : true,
+      worldbook: $('impWorld') ? $('impWorld').checked : true,
+      regex: $('impRegex') ? $('impRegex').checked : true,
+      preset: $('impPreset') ? $('impPreset').checked : true
+    }
+    d.importing = true
+    renderDetail()
+    setMsg($('detailResult'), '<span class="spinner"></span>正在下载角色卡并导入 SillyTavern（角色卡 / 世界书 / 正则 / 预设）…')
+    const res = await callNative('ptMarketImport', { slug: d.card.slug, nsfw: state.market.nsfw || !!d.card.nsfw, options: opts })
+    d.importing = false
+    if (res && res.ok) {
+      state.market.lastImport = Object.assign({ slug: d.card.slug }, res)
+      d.error = ''
+      d.imported = true
+      await loadImported()
+      d.imported = true
+      renderDetail()
+      // refresh list badge
+      renderMarket()
+      toast('已导入角色卡：' + (res.cardName || d.card.name))
+    } else {
+      const err = (res && res.error) || '导入失败'
+      d.error = err
+      renderDetail()
+      if (err.indexOf('登录') >= 0) {
+        setMsg($('detailResult'), esc(err) + '<br/><button class="btn btn-gold btn-sm" id="detailLoginBtn" style="margin-top:6px;">去登录</button>', 'error')
+        const lb = $('detailLoginBtn')
+        if (lb) lb.onclick = () => { hideModal('detailModal'); switchTab('api') }
+      } else if (err.indexOf('已导入') >= 0) {
+        setMsg($('detailResult'), esc(err), 'error')
+        await loadImported()
+        d.imported = true
+        renderDetail()
+      } else {
+        setMsg($('detailResult'), esc(err), 'error')
+      }
+      toast(err)
+    }
+  }
+
+  async function doMarketUnimport() {
+    const d = state.market.detail
+    if (!d) return
+    d.unimporting = true
+    renderDetail()
+    const res = await callNative('ptMarketUnimport', { slug: d.card.slug, cardName: d.card.name || '' })
+    d.unimporting = false
+    if (res && res.ok) {
+      const removed = (res.removed || []).join('；')
+      state.market.lastImport = null
+      await loadImported()
+      d.imported = isCardImported(d.card)
+      d.error = ''
+      renderDetail()
+      if (removed) setMsg($('detailResult'), '已取消导入并清理：' + esc(removed), 'ok')
+      renderMarket()
+      toast('已取消导入')
+    } else {
+      d.error = (res && res.error) || '取消导入失败'
+      renderDetail()
+      toast(d.error)
+    }
+  }
+
+  async function doMarketDownload() {
+    const d = state.market.detail
+    if (!d) return
+    d.downloading = true
+    renderDetail()
+    const res = await callNative('ptMarketDownloadCard', { slug: d.card.slug, nsfw: state.market.nsfw || !!d.card.nsfw })
+    d.downloading = false
+    renderDetail()
+    if (res && res.ok) {
+      setMsg($('detailResult'), `下载完成：<br/>PNG：<code>${esc(res.pngPath || '')}</code><br/>JSON：<code>${esc(res.jsonPath || '')}</code>`, 'ok')
+      toast('已下载 PNG + JSON')
+    } else {
+      setMsg($('detailResult'), esc((res && res.error) || '下载失败'), 'error')
+      toast((res && res.error) || '下载失败')
+    }
+  }
+
+  async function openFullIntro() {
+    const d = state.market.detail
+    if (!d) return
+    const slug = d.card.slug
+    $('introTitle').textContent = '全部介绍 · ' + (d.card.name || '')
+    showModal('introModal')
+    $('introContent').innerHTML = '<div class="status-message"><span class="spinner"></span>正在读取完整角色卡…</div>'
+    let card = state.fullCardCache[slug]
+    if (!card) {
+      const res = await callNative('ptMarketFullCard', { slug, nsfw: state.market.nsfw || !!d.card.nsfw })
+      if (!res || res.error) {
+        $('introContent').innerHTML = `<div class="status-message error">${esc((res && res.error) || '读取完整角色卡失败')}</div>`
+        return
+      }
+      card = res
+      state.fullCardCache[slug] = card
+    }
+    renderFullIntro(card)
+  }
+
+  function renderFullIntro(card) {
+    const data = card.data || card
+    const sections = []
+    const addText = (title, val) => {
+      if (val === undefined || val === null || val === '') return
+      const text = typeof val === 'string' ? val : JSON.stringify(val, null, 2)
+      if (!String(text).trim()) return
+      sections.push(`<div class="intro-section"><h4>${esc(title)}</h4><p>${esc(text)}</p></div>`)
+    }
+    addText('角色名称', data.name || card.name)
+    addText('角色描述', data.description)
+    addText('性格', data.personality)
+    addText('场景', data.scenario)
+    addText('开场白', data.first_mes)
+    if (Array.isArray(data.alternate_greetings) && data.alternate_greetings.length) {
+      sections.push(`<div class="intro-section"><h4>备选开场白（${data.alternate_greetings.length}）</h4>${data.alternate_greetings.map((g, i) => `<div class="intro-card-box"><b>备选 ${i + 1}</b><br/>${esc(g)}</div>`).join('')}</div>`)
+    }
+    addText('对话示例', data.mes_example)
+    addText('系统提示词', data.system_prompt)
+    addText('历史后指令', data.post_history_instructions)
+    addText('作者备注', data.creator_notes)
+    if (Array.isArray(data.tags) && data.tags.length) addText('标签', data.tags.join('、'))
+
+    const book = data.character_book
+    if (book && Array.isArray(book.entries) && book.entries.length) {
+      sections.push(`<div class="intro-section"><h4>世界书（${book.entries.length} 条）</h4>${book.entries.map((e, i) => {
+        const keys = Array.isArray(e.keys) ? e.keys.join('、') : (e.key || '')
+        const name = e.name || e.comment || ('条目 ' + (i + 1))
+        return `<div class="intro-card-box"><b>${esc(name)}</b>${keys ? `<br/><span style="color:#8f8f7e">关键词：${esc(keys)}</span>` : ''}<br/>${esc(e.content || '')}</div>`
+      }).join('')}</div>`)
+    }
+
+    const ext = data.extensions || {}
+    if (Array.isArray(ext.regex_scripts) && ext.regex_scripts.length) {
+      sections.push(`<div class="intro-section"><h4>正则脚本（${ext.regex_scripts.length} 条）</h4>${ext.regex_scripts.map((r, i) => {
+        const name = r.scriptName || ('正则 ' + (i + 1))
+        const kw = Array.isArray(r.keywords) ? r.keywords.join('、') : ''
+        return `<div class="intro-card-box"><b>${esc(name)}</b>${kw ? `<br/><span style="color:#8f8f7e">关键词：${esc(kw)}</span>` : ''}${r.findRegex ? `<br/><span style="color:#8f8f7e">查找：</span><code>${esc(r.findRegex)}</code>` : ''}${r.replaceString ? `<br/><span style="color:#8f8f7e">替换：</span><code>${esc(r.replaceString)}</code>` : ''}</div>`
+      }).join('')}</div>`)
+    }
+    if (Array.isArray(ext.pixel_tavern_presets) && ext.pixel_tavern_presets.length) {
+      sections.push(`<div class="intro-section"><h4>预设（${ext.pixel_tavern_presets.length} 个）</h4>${ext.pixel_tavern_presets.map((p, i) => {
+        const prompts = Array.isArray(p.prompts) ? p.prompts.length : 0
+        return `<div class="intro-card-box"><b>${esc(p.name || ('预设 ' + (i + 1)))}</b><br/><span style="color:#8f8f7e">温度 ${esc(p.temperature)} · top_p ${esc(p.top_p)} · 提示词 ${prompts} 条</span>${p.system_prompt ? `<br/>${esc(String(p.system_prompt).slice(0, 300))}` : ''}</div>`
+      }).join('')}</div>`)
+    }
+    sections.push(`<div class="intro-section"><details class="raw-details"><summary>查看原始 JSON</summary><pre>${esc(JSON.stringify(card, null, 2))}</pre></details></div>`)
+    $('introContent').innerHTML = sections.join('')
+  }
+
+  async function openTavernInApp() {
+    const status = await callNative('getStatus', {})
+    if (status && status.ok !== false && !(status.state || status).ready) {
+      toast('SillyTavern 尚未就绪，请先到「启动」页启动并等待完成')
+      return
+    }
     const res = await callNative('openTavernInApp', {})
     if (res && res.ok === false) toast(res.error || '打开失败')
-  })
-  els.btnRefresh.addEventListener('click', () => {
-    refresh().then(() => toast('状态已刷新'))
-  })
+  }
 
-  els.btnPixelTavern.addEventListener('click', async () => {
-    const res = await callNative('openPixelTavern', { mode: 'inapp' })
-    if (res && res.ok === false) toast(res.error || '打开失败')
-  })
-  els.btnPixelBrowser.addEventListener('click', async () => {
-    const res = await callNative('openPixelTavern', { mode: 'external' })
-    if (res && res.ok === false) toast(res.error || '打开浏览器失败')
-  })
-  els.btnPixelNewPage.addEventListener('click', async () => {
-    const res = await callNative('openPixelTavern', { mode: 'inapp' })
-    if (res && res.ok === false) toast(res.error || '打开失败')
-  })
-
-  els.btnSaveApi.addEventListener('click', async () => {
-    const baseUrl = (els.apiBase.value || '').trim()
-    const apiKey = (els.apiKey.value || '').trim()
-    const model = (els.apiModel.value || '').trim()
-    if (!baseUrl || !apiKey) {
-      toast('请填写 API 地址和 API Key')
-      return
-    }
-    els.apiMsg.classList.remove('error', 'ok')
-    els.apiMsg.textContent = '正在写入本地 SillyTavern 配置…'
-    const res = await callNative('configureApi', { baseUrl, apiKey, model })
+  // ───────────────────────── Versions ─────────────────────────
+  async function loadVersions(silent) {
+    if (!state.isAndroidUi) return
+    const msg = $('versionMsg')
+    if (!silent) setMsg(msg, '<span class="spinner"></span>正在读取已安装版本…')
+    const res = await callNative('getTavernVersions', {})
     if (res && res.ok) {
-      els.apiMsg.classList.add('ok')
-      els.apiMsg.textContent = res.message || '已写入本地 SillyTavern，重启或刷新 SillyTavern 后生效。'
-      toast('API 配置已写入')
+      state.versions.activeVersion = res.activeVersion || '1.19.1'
+      state.versions.list = res.versions || []
+      state.versions.pendingDelete = ''
+      renderVersions()
+      if (!silent) setMsg(msg, '内置 SillyTavern 1.19.1 始终可用。可导入包含 server.js / package.json / node_modules 的完整版本 ZIP；切换版本后重新启动本地 SillyTavern 生效。', '')
     } else {
-      els.apiMsg.classList.add('error')
-      els.apiMsg.textContent = (res && res.error) || '写入失败'
-      toast((res && res.error) || '写入失败')
+      setMsg(msg, esc((res && res.error) || '读取版本列表失败'), 'error')
     }
-  })
-  els.btnGetKey.addEventListener('click', async () => {
-    const res = await callNative('openPixelTavern', { mode: 'inapp' })
-    if (res && res.ok === false) toast(res.error || '打开失败')
-  })
+  }
 
-  els.btnExit.addEventListener('click', async () => {
-    const res = await callNative('exitApp', {})
-    if (res && res.ok === false) toast(res.error || '退出失败')
-  })
+  function renderVersions() {
+    const active = state.versions.activeVersion
+    $('versionActiveInfo').textContent = '当前使用：' + (active === '1.19.1' ? '内置 SillyTavern 1.19.1' : 'SillyTavern ' + active)
+    const list = $('versionList')
+    const items = state.versions.list || []
+    if (!items.length) { list.innerHTML = '<div class="status-message">暂无版本信息</div>'; return }
+    list.innerHTML = items.map(v => {
+      const isActive = v.active || v.id === active
+      const meta = []
+      meta.push(v.builtin ? '内置版本 · 随 App 提供' : '本地导入版本')
+      meta.push(v.installed ? '已解压' : '未解压（首次启动自动解压）')
+      if (v.builtin && !v.installed) meta.push('约 340MB')
+      else if (!v.hasNodeModules) meta.push('缺少 node_modules')
+      else meta.push('依赖就绪')
+      const pending = state.versions.pendingDelete === v.id
+      return `<div class="version-item ${isActive ? 'active' : ''}">
+        <div class="version-top">
+          <b>SillyTavern ${esc(v.version || v.id)}</b>
+          ${v.builtin ? '<span class="fmt-badge">内置</span>' : '<span class="fmt-badge">本地导入</span>'}
+          ${isActive ? '<span class="active-badge">当前使用</span>' : ''}
+        </div>
+        <div class="version-meta">${esc(meta.join(' · '))}${v.path ? '<br/><span style="color:#6d7265">' + esc(v.path) + '</span>' : ''}</div>
+        <div class="version-actions">
+          ${isActive ? '' : `<button class="btn btn-gold btn-xs" data-vact="use" data-vid="${esc(v.id)}">使用此版本</button>`}
+          ${v.builtin ? '' : `<button class="btn btn-danger-ghost btn-xs" data-vact="delete" data-vid="${esc(v.id)}">${pending ? '确认删除？' : '删除'}</button>`}
+        </div>
+      </div>`
+    }).join('')
+  }
 
-  // 初始加载
-  refresh()
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) refresh()
-  })
+  async function onVersionAction(act, id) {
+    const msg = $('versionMsg')
+    if (act === 'use') {
+      setMsg(msg, '<span class="spinner"></span>正在切换版本…')
+      const res = await callNative('setTavernVersion', { version: id })
+      if (res && res.ok) {
+        state.versions.activeVersion = res.activeVersion || id
+        await loadVersions()
+        setMsg(msg, esc(res.message || ('已切换到版本 ' + id)), 'ok')
+        toast('已切换到版本 ' + id)
+      } else {
+        let err = (res && res.error) || '切换版本失败'
+        setMsg(msg, esc(err), 'error')
+        toast(err)
+        state.versions.pendingDelete = ''
+        renderVersions()
+      }
+    } else if (act === 'delete') {
+      if (state.versions.pendingDelete !== id) {
+        state.versions.pendingDelete = id
+        renderVersions()
+        if (state.versions.deleteTimer) clearTimeout(state.versions.deleteTimer)
+        state.versions.deleteTimer = setTimeout(() => {
+          if (state.versions.pendingDelete === id) { state.versions.pendingDelete = ''; renderVersions() }
+        }, 3000)
+        return
+      }
+      state.versions.pendingDelete = ''
+      const res = await callNative('deleteTavernVersion', { version: id })
+      if (res && res.ok) {
+        await loadVersions()
+        setMsg(msg, esc(res.message || ('已删除版本 ' + id)), 'ok')
+        toast('已删除版本 ' + id)
+      } else {
+        setMsg(msg, esc((res && res.error) || '删除版本失败'), 'error')
+        toast((res && res.error) || '删除版本失败')
+        renderVersions()
+      }
+    }
+  }
+
+  async function pickVersionZip() {
+    if (state.versions.importing) return
+    if (!state.isAndroidUi) { toast('当前平台不支持导入版本'); return }
+    state.versions.importing = true
+    const btn = $('btnVersionImport')
+    btn.disabled = true
+    setMsg($('versionMsg'), '<span class="spinner"></span>请选择包含完整 node_modules 的 SillyTavern ZIP 文件…')
+    const res = await callNative('pickTavernVersionZip', {})
+    if (!res || res.ok === false) {
+      state.versions.importing = false
+      btn.disabled = false
+      setMsg($('versionMsg'), esc((res && res.error) || '无法打开文件选择器'), 'error')
+      toast((res && res.error) || '无法选择文件')
+    } else {
+      setMsg($('versionMsg'), '<span class="spinner"></span>已打开文件选择器，请选择 SillyTavern 版本 ZIP 文件…')
+    }
+  }
+
+  window.__versionImportResult = function (payload) {
+    let res = payload
+    if (typeof payload === 'string') { try { res = JSON.parse(payload) } catch (e) { res = { ok: false, error: String(e) } } }
+    state.versions.importing = false
+    const btn = $('btnVersionImport')
+    if (btn) btn.disabled = false
+    const msg = $('versionMsg')
+    if (res && res.ok) {
+      setMsg(msg, esc(res.message || ('已导入版本 ' + res.id)), 'ok')
+      toast('已导入版本 ' + res.id)
+      loadVersions(true)
+    } else {
+      const err = (res && res.error) || '导入版本失败'
+      setMsg(msg, esc(err), err === '已取消选择文件' ? '' : 'error')
+      if (err !== '已取消选择文件') toast(err)
+    }
+  }
+
+  // ───────────────────────── Event binding ─────────────────────────
+  function bindEvents() {
+    // bottom nav + quick cards
+    $$('#bottomNav .nav-item').forEach(b => b.addEventListener('click', () => switchTab(b.getAttribute('data-tab'))))
+    $$('[data-goto]').forEach(b => b.addEventListener('click', () => switchTab(b.getAttribute('data-goto'))))
+
+    // launch
+    $('btnStart').addEventListener('click', async () => {
+      $('btnStart').disabled = true
+      $('statusMessage').classList.remove('error', 'ok')
+      $('statusMessage').textContent = '正在启动本地 SillyTavern…'
+      const res = await callNative('startTavern', {})
+      if (res && res.ok === false) {
+        toast(res.error || '启动失败')
+        $('btnStart').disabled = false
+        return
+      }
+      if (res && res.state) renderLaunch(res.state)
+      startPolling(700)
+      setTimeout(refreshStatus, 900)
+    })
+    $('btnOpenInApp').addEventListener('click', async () => {
+      const res = await callNative('openTavernInApp', {})
+      if (res && res.ok === false) toast(res.error || '打开失败')
+    })
+    $('btnOpenBrowser').addEventListener('click', async () => {
+      toast('提示：浏览器打开可能无法应用本地配置，推荐使用应用内打开')
+      const res = await callNative('openTavernBrowser', {})
+      if (res && res.ok === false) toast(res.error || '打开浏览器失败')
+    })
+    $('btnRefresh').addEventListener('click', () => { refreshStatus().then(() => toast('状态已刷新')) })
+
+    // online
+    $('btnPixelTavern').addEventListener('click', async () => {
+      const res = await callNative('openPixelTavern', { mode: 'inapp' })
+      if (res && res.ok === false) toast(res.error || '打开失败')
+    })
+    $('btnPixelBrowser').addEventListener('click', async () => {
+      const res = await callNative('openPixelTavern', { mode: 'external' })
+      if (res && res.ok === false) toast(res.error || '打开浏览器失败')
+    })
+    $('btnPixelNewPage').addEventListener('click', async () => {
+      const res = await callNative('openPixelTavern', { mode: 'inapp' })
+      if (res && res.ok === false) toast(res.error || '打开失败')
+    })
+    $('btnExit').addEventListener('click', async () => {
+      const res = await callNative('exitApp', {})
+      if (res && res.ok === false) toast(res.error || '退出失败')
+    })
+
+    // account
+    $('btnPtLogin').addEventListener('click', doLogin)
+    $('btnPtLogout').addEventListener('click', doLogout)
+    $('btnPtRegister').addEventListener('click', async () => {
+      const res = await callNative('openPixelTavern', { mode: 'inapp' })
+      if (res && res.ok === false) toast(res.error || '打开失败')
+    })
+    $('btnApplyTavern').addEventListener('click', () => applyTavernModel(false))
+    $('btnFetchTavernModels').addEventListener('click', () => loadTavernModels(true))
+    $('btnOpenInAppFromApi').addEventListener('click', openTavernInApp)
+
+    // providers
+    $('btnAddProvider').addEventListener('click', () => openProviderModal(null))
+    $('providerList').addEventListener('click', e => {
+      const btn = e.target.closest('[data-pact]')
+      if (!btn) return
+      onProviderAction(btn.getAttribute('data-pact'), btn.getAttribute('data-pid'))
+    })
+    $('btnProviderFetchModels').addEventListener('click', providerFetchModels)
+    $('btnProviderSave').addEventListener('click', providerSave)
+    $('iosBtnSaveApi').addEventListener('click', iosSaveApi)
+
+    // market
+    $('btnMarketGoLogin').addEventListener('click', () => switchTab('api'))
+    $('btnMarketRefresh').addEventListener('click', async () => {
+      await loadImported()
+      await loadMeta()
+      await loadMarket(state.market.page || 1)
+      toast('集市已刷新')
+    })
+    $$('#marketOriginSeg .seg-btn').forEach(btn => btn.addEventListener('click', async () => {
+      $$('#marketOriginSeg .seg-btn').forEach(b => b.classList.toggle('active', b === btn))
+      state.market.origin = btn.getAttribute('data-origin')
+      state.market.category = ''; state.market.series = ''; state.market.tag = ''
+      await loadMeta()
+      await loadMarket(1)
+    }))
+    $('marketSort').addEventListener('change', () => { state.market.sort = $('marketSort').value; loadMarket(1) })
+    $('marketCategory').addEventListener('change', () => { state.market.category = $('marketCategory').value; loadMarket(1) })
+    $('marketSeries').addEventListener('change', () => { state.market.series = $('marketSeries').value; loadMarket(1) })
+    $('marketTag').addEventListener('change', () => { state.market.tag = $('marketTag').value; loadMarket(1) })
+    $('marketNsfw').addEventListener('change', async () => {
+      state.market.nsfw = $('marketNsfw').checked
+      await loadMeta()
+      await loadMarket(1)
+    })
+    let searchTimer = null
+    $('marketSearch').addEventListener('input', () => {
+      if (searchTimer) clearTimeout(searchTimer)
+      searchTimer = setTimeout(renderMarket, 200)
+    })
+    $('marketPrev').addEventListener('click', () => { if (state.market.page > 1) loadMarket(state.market.page - 1) })
+    $('marketNext').addEventListener('click', () => { if (state.market.page < state.market.totalPages) loadMarket(state.market.page + 1) })
+
+    // versions
+    $('btnVersionRefresh').addEventListener('click', () => { loadVersions().then(() => toast('版本列表已刷新')) })
+    $('btnVersionImport').addEventListener('click', pickVersionZip)
+    $('versionList').addEventListener('click', e => {
+      const btn = e.target.closest('[data-vact]')
+      if (!btn) return
+      onVersionAction(btn.getAttribute('data-vact'), btn.getAttribute('data-vid'))
+    })
+
+    // modal close handlers
+    document.addEventListener('click', e => {
+      const close = e.target.closest('[data-close]')
+      if (close) { hideModal(close.getAttribute('data-close')); return }
+      if (e.target && e.target.classList && e.target.classList.contains('modal-backdrop')) hideModal(e.target.id)
+    })
+  }
+
+  // init
+  function init() {
+    bindEvents()
+    refreshStatus()
+    refreshSession(false)
+    refreshProviders()
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshStatus() })
+  }
+  init()
 })()

@@ -2,6 +2,7 @@ package com.tavern.launcher.mobile;
 
 import android.content.Context;
 import android.content.res.AssetManager;
+import android.net.Uri;
 import android.util.Log;
 
 import org.json.JSONArray;
@@ -18,8 +19,12 @@ import java.io.RandomAccessFile;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -28,6 +33,7 @@ import java.util.zip.ZipInputStream;
 public final class TavernManager {
     private static final String TAG = "TavernManager";
     public static final int PORT = 11451;
+    public static final String BUILTIN_VERSION = "1.19.1";
     public static final String ST_DIR_NAME = "sillytavern-1.19.1";
     private static final long ST_ZIP_BYTES = 134_700_000L;
 
@@ -52,8 +58,267 @@ public final class TavernManager {
         }
     }
 
+    private static File versionsRoot() {
+        return new File(filesDir, "st_versions");
+    }
+
+    private static File activeVersionFile() {
+        return new File(filesDir, "st_active_version.txt");
+    }
+
+    private static boolean isValidVersionId(String id) {
+        return id != null && id.matches("[A-Za-z0-9._-]{1,64}") && !id.equals(".") && !id.equals("..") && !id.startsWith(".");
+    }
+
+    public static String getActiveVersion() {
+        try {
+            if (filesDir != null) {
+                File f = activeVersionFile();
+                if (f.exists()) {
+                    String txt = readFile(f).trim();
+                    if (txt.equals(BUILTIN_VERSION) || (isValidVersionId(txt) && new File(versionsRoot(), txt).isDirectory())) return txt;
+                }
+            }
+        } catch (Exception ignored) {}
+        return BUILTIN_VERSION;
+    }
+
+    public static File getStDirForVersion(String id) {
+        if (id == null || id.isEmpty() || BUILTIN_VERSION.equals(id)) return new File(filesDir, ST_DIR_NAME);
+        return new File(versionsRoot(), id);
+    }
+
     public static File getStDir() {
-        return new File(filesDir, ST_DIR_NAME);
+        return getStDirForVersion(getActiveVersion());
+    }
+
+    public static void writeActiveVersion(String id) throws IOException {
+        File tmp = new File(filesDir, "st_active_version.txt.tmp");
+        try (FileOutputStream fos = new FileOutputStream(tmp)) {
+            fos.write(id.getBytes(StandardCharsets.UTF_8));
+            fos.getFD().sync();
+        }
+        File target = activeVersionFile();
+        //noinspection ResultOfMethodCallIgnored
+        if (target.exists()) target.delete();
+        if (!tmp.renameTo(target)) {
+            try (FileOutputStream fos = new FileOutputStream(target)) {
+                fos.write(id.getBytes(StandardCharsets.UTF_8));
+            }
+            //noinspection ResultOfMethodCallIgnored
+            tmp.delete();
+        }
+    }
+
+    private static boolean isDirVersionValid(File dir) {
+        return dir != null && dir.isDirectory()
+                && new File(dir, "server.js").isFile()
+                && new File(dir, "package.json").isFile();
+    }
+
+    private static boolean isDirVersionRunnable(File dir) {
+        return isDirVersionValid(dir) && new File(dir, "node_modules").isDirectory();
+    }
+
+    private static JSONObject buildVersionEntry(String id, File dir, boolean builtin, String activeVersion) {
+        JSONObject o = new JSONObject();
+        try {
+            String pkgVersion = "";
+            String pkgName = "SillyTavern";
+            File pkg = new File(dir, "package.json");
+            if (pkg.isFile()) {
+                try {
+                    JSONObject pj = new JSONObject(readFile(pkg));
+                    pkgVersion = pj.optString("version", "");
+                    String n = pj.optString("name", "");
+                    if (!n.isEmpty()) pkgName = n;
+                } catch (Exception ignored) {}
+            }
+            if (pkgVersion.isEmpty()) pkgVersion = id;
+            o.put("id", id);
+            o.put("version", pkgVersion);
+            o.put("name", builtin ? "内置 SillyTavern " + id : pkgName + " " + pkgVersion);
+            o.put("builtin", builtin);
+            o.put("installed", isDirVersionValid(dir));
+            o.put("runnable", isDirVersionRunnable(dir));
+            o.put("hasNodeModules", new File(dir, "node_modules").isDirectory());
+            o.put("active", id.equals(activeVersion));
+            o.put("path", dir.getAbsolutePath());
+        } catch (Exception ignored) {}
+        return o;
+    }
+
+    public static JSONObject listVersions() {
+        JSONObject res = new JSONObject();
+        try {
+            if (filesDir == null) throw new IllegalStateException("尚未初始化");
+            String active = getActiveVersion();
+            JSONArray arr = new JSONArray();
+            arr.put(buildVersionEntry(BUILTIN_VERSION, getStDirForVersion(BUILTIN_VERSION), true, active));
+            File root = versionsRoot();
+            File[] dirs = root.listFiles();
+            if (dirs != null) {
+                List<File> list = new ArrayList<>();
+                for (File d : dirs) {
+                    if (d.isDirectory() && isValidVersionId(d.getName()) && new File(d, "server.js").isFile()) list.add(d);
+                }
+                Collections.sort(list, (a, b) -> a.getName().compareToIgnoreCase(b.getName()));
+                for (File d : list) {
+                    arr.put(buildVersionEntry(d.getName(), d, false, active));
+                }
+            }
+            res.put("ok", true);
+            res.put("activeVersion", active);
+            res.put("versions", arr);
+        } catch (Throwable t) {
+            try { res.put("ok", false); res.put("error", t.getMessage() == null ? t.toString() : t.getMessage()); } catch (Exception ignored) {}
+        }
+        return res;
+    }
+
+    public static JSONObject setActiveVersion(String id) {
+        JSONObject res = new JSONObject();
+        try {
+            if (filesDir == null) throw new IllegalStateException("尚未初始化");
+            if (ready || starting || extracting) throw new IllegalStateException("SillyTavern 正在运行或启动中，请先退出应用后再切换版本");
+            if (id == null || id.trim().isEmpty()) throw new IllegalArgumentException("缺少版本号");
+            id = id.trim();
+            if (!id.equals(BUILTIN_VERSION)) {
+                if (!isValidVersionId(id)) throw new IllegalArgumentException("版本号不合法");
+                File dir = getStDirForVersion(id);
+                if (!isDirVersionValid(dir)) throw new IOException("该版本不存在或安装不完整");
+                if (!isDirVersionRunnable(dir)) throw new IOException("该版本缺少 node_modules，无法在手机本机运行");
+            }
+            writeActiveVersion(id);
+            res.put("ok", true);
+            res.put("activeVersion", id);
+            res.put("message", "已切换到 SillyTavern " + id + "。下次启动本地 SillyTavern 时生效；如当前已启动 SillyTavern，请退出应用后重新打开再启动。");
+        } catch (Throwable t) {
+            try { res.put("ok", false); res.put("error", t.getMessage() == null ? t.toString() : t.getMessage()); } catch (Exception ignored) {}
+        }
+        return res;
+    }
+
+    public static JSONObject deleteVersion(String id) {
+        JSONObject res = new JSONObject();
+        try {
+            if (filesDir == null) throw new IllegalStateException("尚未初始化");
+            if (ready || starting || extracting) throw new IllegalStateException("SillyTavern 正在运行或启动中，请先退出应用后再删除版本");
+            if (id == null || id.isEmpty()) throw new IllegalArgumentException("缺少版本号");
+            if (BUILTIN_VERSION.equals(id)) throw new IllegalArgumentException("内置版本不能删除");
+            if (!isValidVersionId(id)) throw new IllegalArgumentException("版本号不合法");
+            if (id.equals(getActiveVersion())) throw new IllegalStateException("当前正在使用该版本，请先切换到其他版本再删除");
+            File dir = getStDirForVersion(id);
+            if (!dir.exists()) throw new IOException("该版本不存在");
+            deleteRecursive(dir);
+            res.put("ok", true);
+            res.put("message", "已删除版本 " + id);
+        } catch (Throwable t) {
+            try { res.put("ok", false); res.put("error", t.getMessage() == null ? t.toString() : t.getMessage()); } catch (Exception ignored) {}
+        }
+        return res;
+    }
+
+    private static String sanitizeVersionId(String raw) {
+        String s = raw == null ? "" : raw.trim();
+        s = s.replaceAll("[^A-Za-z0-9._-]", "_");
+        while (s.startsWith(".")) s = s.substring(1);
+        if (s.length() > 48) s = s.substring(0, 48);
+        if (s.isEmpty()) s = "local-" + new SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(new Date());
+        return s;
+    }
+
+    private static File findExtractedStRoot(File tmp) {
+        if (new File(tmp, "server.js").isFile() && new File(tmp, "package.json").isFile()) return tmp;
+        File[] dirs = tmp.listFiles();
+        List<File> candidates = new ArrayList<>();
+        if (dirs != null) {
+            for (File d : dirs) {
+                if (d.isDirectory()) {
+                    if (new File(d, "server.js").isFile() && new File(d, "package.json").isFile()) candidates.add(d);
+                }
+            }
+        }
+        if (candidates.size() == 1) return candidates.get(0);
+        return null;
+    }
+
+    /** 导入包含完整 SillyTavern（含 node_modules）的本地 ZIP 版本 */
+    public static JSONObject installVersionZip(Context ctx, Uri uri) {
+        JSONObject res = new JSONObject();
+        File tmp = new File(filesDir, "st_versions_import_tmp");
+        try {
+            if (ctx == null || uri == null) throw new IllegalArgumentException("未选择文件");
+            deleteRecursive(tmp);
+            if (!tmp.mkdirs()) throw new IOException("无法创建临时目录");
+            try (InputStream raw = ctx.getContentResolver().openInputStream(uri)) {
+                if (raw == null) throw new IOException("无法读取所选文件");
+                ZipInputStream zis = new ZipInputStream(raw);
+                byte[] buffer = new byte[64 * 1024];
+                String tmpPath = tmp.getCanonicalPath();
+                ZipEntry entry;
+                int entries = 0;
+                while ((entry = zis.getNextEntry()) != null) {
+                    String name = entry.getName();
+                    if (name == null || name.isEmpty() || name.startsWith("__MACOSX/") || name.contains("../") || name.startsWith("/")) {
+                        zis.closeEntry(); continue;
+                    }
+                    File out = new File(tmp, name);
+                    String outPath = out.getCanonicalPath();
+                    if (!outPath.equals(tmpPath) && !outPath.startsWith(tmpPath + File.separator)) {
+                        zis.closeEntry(); continue;
+                    }
+                    if (entry.isDirectory()) {
+                        if (!out.exists()) out.mkdirs();
+                    } else {
+                        File parent = out.getParentFile();
+                        if (parent != null && !parent.exists()) parent.mkdirs();
+                        try (FileOutputStream fos = new FileOutputStream(out)) {
+                            int n;
+                            while ((n = zis.read(buffer)) > 0) fos.write(buffer, 0, n);
+                        }
+                    }
+                    zis.closeEntry();
+                    entries++;
+                    if (entries > 300000) throw new IOException("ZIP 文件条目过多");
+                }
+            }
+            File root = findExtractedStRoot(tmp);
+            if (root == null) throw new IOException("ZIP 中未找到 SillyTavern（需要 server.js 与 package.json）");
+            if (!new File(root, "node_modules").isDirectory()) {
+                throw new IOException("该 ZIP 缺少 node_modules，无法在手机本机直接运行。请打包包含 node_modules 的完整 SillyTavern 目录后再导入。");
+            }
+            String pkgVersion = "";
+            String pkgName = "SillyTavern";
+            try {
+                JSONObject pj = new JSONObject(readFile(new File(root, "package.json")));
+                pkgVersion = pj.optString("version", "");
+                String n = pj.optString("name", "");
+                if (!n.isEmpty()) pkgName = n;
+            } catch (Exception ignored) {}
+            String id = sanitizeVersionId(pkgVersion.isEmpty() ? new SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(new Date()) : pkgVersion);
+            if (BUILTIN_VERSION.equals(id) || getStDirForVersion(id).exists()) {
+                throw new IOException("版本 " + id + " 已存在，请先删除已有版本或修改 package.json 中的版本号");
+            }
+            File versions = versionsRoot();
+            if (!versions.exists() && !versions.mkdirs()) throw new IOException("无法创建版本目录");
+            File target = getStDirForVersion(id);
+            if (root.equals(tmp)) {
+                if (!tmp.renameTo(target)) throw new IOException("移动版本目录失败");
+            } else {
+                if (!root.renameTo(target)) throw new IOException("移动版本目录失败");
+            }
+            deleteRecursive(tmp);
+            res.put("ok", true);
+            res.put("id", id);
+            res.put("version", id);
+            res.put("name", pkgName + " " + (pkgVersion.isEmpty() ? id : pkgVersion));
+            res.put("message", "已导入版本 " + id + "，请在版本列表中点击「使用此版本」切换。");
+        } catch (Throwable t) {
+            deleteRecursive(tmp);
+            try { res.put("ok", false); res.put("error", t.getMessage() == null ? t.toString() : t.getMessage()); } catch (Exception ignored) {}
+        }
+        return res;
     }
 
     public static File getDataDir() {
@@ -88,6 +353,7 @@ public final class TavernManager {
             s.put("progressText", progressText == null ? "" : progressText);
             s.put("error", error == null ? "" : error);
             s.put("port", PORT);
+            s.put("activeVersion", getActiveVersion());
             s.put("dataDir", filesDir == null ? "" : getDataDir().getAbsolutePath());
             s.put("logTail", readLogTail(3500));
         } catch (Exception e) {
@@ -254,7 +520,11 @@ public final class TavernManager {
         }
 
         try {
+            String activeVer = getActiveVersion();
             if (!isStExtracted()) {
+                if (!BUILTIN_VERSION.equals(activeVer)) {
+                    throw new IOException("当前 SillyTavern 版本 " + activeVer + " 未安装完整（缺少 server.js / package.json / node_modules），请在「版本」页切换回内置版本或重新导入完整版本");
+                }
                 synchronized (LOCK) {
                     extracting = true;
                     progress = 0;

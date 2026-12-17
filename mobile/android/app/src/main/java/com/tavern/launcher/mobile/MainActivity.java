@@ -24,12 +24,18 @@ import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.Toast;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
+
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
     private static final String PIXEL_TAVERN_URL = "https://chat.xstavern.com/";
+    private static final int REQ_VERSION_ZIP = 1003;
     private WebView webView;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final ExecutorService executor = Executors.newFixedThreadPool(4);
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -37,6 +43,7 @@ public class MainActivity extends Activity {
         getWindow().setStatusBarColor(Color.parseColor("#120c08"));
         getWindow().setNavigationBarColor(Color.parseColor("#120c08"));
         TavernManager.init(this);
+        PixelTavernManager.init(this);
 
         if (Build.VERSION.SDK_INT >= 33) {
             if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -46,15 +53,11 @@ public class MainActivity extends Activity {
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.parseColor("#120c08"));
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT_WATCH) {
-            root.setOnApplyWindowInsetsListener((v, insets) -> {
-                int top = insets.getSystemWindowInsetTop();
-                int bottom = insets.getSystemWindowInsetBottom();
-                v.setPadding(0, top, 0, bottom);
-                return insets;
-            });
-        }
+        applySystemBarInsets(root);
 
+        if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            WebView.setWebContentsDebuggingEnabled(true);
+        }
         webView = new WebView(this);
         webView.setBackgroundColor(Color.parseColor("#120c08"));
         WebSettings s = webView.getSettings();
@@ -66,7 +69,7 @@ public class MainActivity extends Activity {
         s.setAllowFileAccessFromFileURLs(true);
         s.setAllowUniversalAccessFromFileURLs(true);
         s.setMediaPlaybackRequiresUserGesture(false);
-        s.setUserAgentString(s.getUserAgentString() + " TavernLauncherMobile/3.0.0");
+        s.setUserAgentString(s.getUserAgentString() + " TavernLauncherMobile/3.1.0");
 
         webView.setWebChromeClient(new WebChromeClient());
         webView.setWebViewClient(new WebViewClient() {
@@ -87,6 +90,27 @@ public class MainActivity extends Activity {
         webView.loadUrl("file:///android_asset/www/index.html");
     }
 
+    static void applySystemBarInsets(FrameLayout root) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT_WATCH) {
+            root.setOnApplyWindowInsetsListener((v, insets) -> {
+                int left, top, right, bottom;
+                if (Build.VERSION.SDK_INT >= 30) {
+                    android.graphics.Insets bars = insets.getInsets(
+                            WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                    left = bars.left; top = bars.top; right = bars.right; bottom = bars.bottom;
+                } else {
+                    left = insets.getSystemWindowInsetLeft();
+                    top = insets.getSystemWindowInsetTop();
+                    right = insets.getSystemWindowInsetRight();
+                    bottom = insets.getSystemWindowInsetBottom();
+                }
+                v.setPadding(left, top, right, bottom);
+                return insets;
+            });
+            root.requestApplyInsets();
+        }
+    }
+
     void openExternal(String url) {
         try {
             Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
@@ -105,6 +129,34 @@ public class MainActivity extends Activity {
         startActivity(i);
     }
 
+    private String errJson(String msg) {
+        try { return new JSONObject().put("ok", false).put("error", msg == null ? "未知错误" : msg).toString(); }
+        catch (Exception e) { return "{\"ok\":false,\"error\":\"未知错误\"}"; }
+    }
+
+    private void callJsVersionResult(String resultJson) {
+        String js = "window.__versionImportResult && window.__versionImportResult(" + JSONObject.quote(resultJson == null ? "{}" : resultJson) + ")";
+        mainHandler.post(() -> { if (webView != null) webView.evaluateJavascript(js, null); });
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == REQ_VERSION_ZIP) {
+            if (resultCode != RESULT_OK || data == null || data.getData() == null) {
+                callJsVersionResult(errJson("已取消选择文件"));
+                return;
+            }
+            final Uri uri = data.getData();
+            Toast.makeText(this, "正在导入 SillyTavern 版本 ZIP，请稍候…", Toast.LENGTH_SHORT).show();
+            executor.execute(() -> {
+                String r = TavernManager.installVersionZip(MainActivity.this, uri).toString();
+                callJsVersionResult(r);
+            });
+            return;
+        }
+        super.onActivityResult(requestCode, resultCode, data);
+    }
+
     @Override
     public void onBackPressed() {
         if (webView != null && webView.canGoBack()) {
@@ -116,6 +168,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        executor.shutdownNow();
         if (webView != null) {
             webView.removeJavascriptInterface("AndroidBridge");
             webView.destroy();
@@ -124,90 +177,202 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 
+    private String dispatch(String method, String payloadJson) {
+        JSONObject payload = new JSONObject();
+        try {
+            if (payloadJson != null && !payloadJson.isEmpty()) payload = new JSONObject(payloadJson);
+        } catch (Exception ignored) {}
+
+        JSONObject res = new JSONObject();
+        try {
+            switch (method) {
+                case "getStatus":
+                    return TavernManager.getStatus().toString();
+                case "startTavern":
+                    TavernService.start(this);
+                    return TavernManager.getStatus().toString();
+                case "openTavernBrowser":
+                    if (!TavernManager.getStatus().optJSONObject("state").optBoolean("ready")) {
+                        res.put("ok", false);
+                        res.put("error", "SillyTavern 尚未就绪，请先启动并等待完成");
+                        return res.toString();
+                    }
+                    mainHandler.post(() -> openExternal(TavernManager.getLocalUrl()));
+                    res.put("ok", true);
+                    return res.toString();
+                case "openTavernInApp":
+                    if (!TavernManager.getStatus().optJSONObject("state").optBoolean("ready")) {
+                        res.put("ok", false);
+                        res.put("error", "SillyTavern 尚未就绪，请先启动并等待完成");
+                        return res.toString();
+                    }
+                    mainHandler.post(() -> openInApp(TavernManager.getLocalUrl()));
+                    res.put("ok", true);
+                    return res.toString();
+                case "openPixelTavern": {
+                    String mode = payload.optString("mode", "inapp");
+                    if ("external".equals(mode)) {
+                        mainHandler.post(() -> openExternal(PIXEL_TAVERN_URL));
+                    } else {
+                        mainHandler.post(() -> openInApp(PIXEL_TAVERN_URL));
+                    }
+                    res.put("ok", true);
+                    return res.toString();
+                }
+                case "openUrl": {
+                    String url = payload.optString("url", PIXEL_TAVERN_URL);
+                    String mode = payload.optString("mode", "inapp");
+                    if ("external".equals(mode)) mainHandler.post(() -> openExternal(url));
+                    else mainHandler.post(() -> openInApp(url));
+                    res.put("ok", true);
+                    return res.toString();
+                }
+                case "configureApi": {
+                    JSONObject r = TavernManager.configureApi(
+                            payload.optString("baseUrl", ""),
+                            payload.optString("apiKey", ""),
+                            payload.optString("model", ""));
+                    return r.toString();
+                }
+                case "exitApp":
+                    TavernService.stop(this);
+                    mainHandler.postDelayed(() -> {
+                        try {
+                            finishAffinity();
+                            Process.killProcess(Process.myPid());
+                        } catch (Exception ignored) {}
+                    }, 250);
+                    res.put("ok", true);
+                    return res.toString();
+
+                // ── 像素酒馆账号 ──
+                case "ptLogin": {
+                    JSONObject r = PixelTavernManager.login(payload.optString("username", ""), payload.optString("password", ""));
+                    return r.toString();
+                }
+                case "ptSessionStatus": {
+                    JSONObject account = PixelTavernManager.sessionStatus();
+                    res.put("ok", true);
+                    res.put("account", account);
+                    return res.toString();
+                }
+                case "ptLogout":
+                    return PixelTavernManager.logout().toString();
+
+                // ── 角色卡集市 ──
+                case "ptMarketList":
+                    return PixelTavernManager.marketList(payload).toString();
+                case "ptMarketMeta":
+                    return PixelTavernManager.marketMeta(payload).toString();
+                case "ptMarketDetail":
+                    return PixelTavernManager.marketDetail(payload).toString();
+                case "ptMarketFullCard":
+                    return PixelTavernManager.marketFullCard(payload).toString();
+                case "ptMarketDownloadCard":
+                    return PixelTavernManager.marketDownloadCard(payload).toString();
+                case "ptMarketImport":
+                    return PixelTavernManager.marketImport(payload).toString();
+                case "ptMarketImportedMap": {
+                    res.put("ok", true);
+                    res.put("map", PixelTavernManager.importedMap());
+                    return res.toString();
+                }
+                case "ptMarketExistingCharacters": {
+                    res.put("ok", true);
+                    res.put("characters", PixelTavernManager.existingCharacters());
+                    return res.toString();
+                }
+                case "ptMarketUnimport": {
+                    JSONArray removed = PixelTavernManager.unimport(payload.optString("slug", ""), payload.optString("cardName", ""));
+                    res.put("ok", true);
+                    res.put("removed", removed);
+                    return res.toString();
+                }
+                case "ptFetchImage": {
+                    String dataUrl = PixelTavernManager.fetchImage(payload.optString("url", ""));
+                    res.put("ok", true);
+                    res.put("dataUrl", dataUrl);
+                    return res.toString();
+                }
+
+                // ── API 供应商 ──
+                case "ptListProviders": {
+                    JSONObject store = PixelTavernManager.listProviders();
+                    store.put("ok", true);
+                    return store.toString();
+                }
+                case "ptSaveProvider":
+                    return PixelTavernManager.saveProvider(payload.optJSONObject("provider") == null ? payload : payload.optJSONObject("provider")).toString();
+                case "ptDeleteProvider":
+                    return PixelTavernManager.deleteProvider(payload.optString("id", "")).toString();
+                case "ptSetActiveProvider":
+                    return PixelTavernManager.setActiveProvider(payload.optString("id", "")).toString();
+                case "ptApplyProvider":
+                    return PixelTavernManager.applyProvider(payload.optString("id", "")).toString();
+                case "ptFetchProviderModels":
+                    return PixelTavernManager.fetchProviderModels(payload).toString();
+                case "ptTestProvider":
+                    return PixelTavernManager.fetchProviderModels(payload).toString();
+
+                // ── SillyTavern 多版本管理 ──
+                case "getTavernVersions":
+                    return TavernManager.listVersions().toString();
+                case "setTavernVersion":
+                    return TavernManager.setActiveVersion(payload.optString("version", "")).toString();
+                case "deleteTavernVersion":
+                    return TavernManager.deleteVersion(payload.optString("version", "")).toString();
+                case "pickTavernVersionZip": {
+                    mainHandler.post(() -> {
+                        try {
+                            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                            i.addCategory(Intent.CATEGORY_OPENABLE);
+                            i.setType("*/*");
+                            i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/zip", "application/x-zip-compressed", "application/octet-stream"});
+                            startActivityForResult(i, REQ_VERSION_ZIP);
+                        } catch (Exception e) {
+                            callJsVersionResult(errJson("无法打开文件选择器: " + e.getMessage()));
+                        }
+                    });
+                    res.put("ok", true);
+                    res.put("started", true);
+                    return res.toString();
+                }
+
+                default:
+                    res.put("ok", false);
+                    res.put("error", "未知方法: " + method);
+                    return res.toString();
+            }
+        } catch (Throwable t) {
+            try {
+                res.put("ok", false);
+                res.put("error", t.getMessage() == null ? t.toString() : t.getMessage());
+            } catch (Exception ignored) {}
+            return res.toString();
+        }
+    }
+
     public class AndroidBridge {
         private final Context ctx;
         AndroidBridge(Context ctx) { this.ctx = ctx; }
 
         @JavascriptInterface
         public String call(String method, String payloadJson) {
-            JSONObject payload = new JSONObject();
-            try {
-                if (payloadJson != null && !payloadJson.isEmpty()) payload = new JSONObject(payloadJson);
-            } catch (Exception ignored) {}
+            return dispatch(method, payloadJson);
+        }
 
-            JSONObject res = new JSONObject();
-            try {
-                switch (method) {
-                    case "getStatus":
-                        return TavernManager.getStatus().toString();
-                    case "startTavern":
-                        TavernService.start(ctx);
-                        return TavernManager.getStatus().toString();
-                    case "openTavernBrowser":
-                        if (!TavernManager.getStatus().optJSONObject("state").optBoolean("ready")) {
-                            res.put("ok", false);
-                            res.put("error", "SillyTavern 尚未就绪，请先启动并等待完成");
-                            return res.toString();
-                        }
-                        mainHandler.post(() -> openExternal(TavernManager.getLocalUrl()));
-                        res.put("ok", true);
-                        return res.toString();
-                    case "openTavernInApp":
-                        if (!TavernManager.getStatus().optJSONObject("state").optBoolean("ready")) {
-                            res.put("ok", false);
-                            res.put("error", "SillyTavern 尚未就绪，请先启动并等待完成");
-                            return res.toString();
-                        }
-                        mainHandler.post(() -> openInApp(TavernManager.getLocalUrl()));
-                        res.put("ok", true);
-                        return res.toString();
-                    case "openPixelTavern": {
-                        String mode = payload.optString("mode", "inapp");
-                        if ("external".equals(mode)) {
-                            mainHandler.post(() -> openExternal(PIXEL_TAVERN_URL));
-                        } else {
-                            mainHandler.post(() -> openInApp(PIXEL_TAVERN_URL));
-                        }
-                        res.put("ok", true);
-                        return res.toString();
-                    }
-                    case "openUrl": {
-                        String url = payload.optString("url", PIXEL_TAVERN_URL);
-                        String mode = payload.optString("mode", "inapp");
-                        if ("external".equals(mode)) mainHandler.post(() -> openExternal(url));
-                        else mainHandler.post(() -> openInApp(url));
-                        res.put("ok", true);
-                        return res.toString();
-                    }
-                    case "configureApi": {
-                        JSONObject r = TavernManager.configureApi(
-                                payload.optString("baseUrl", ""),
-                                payload.optString("apiKey", ""),
-                                payload.optString("model", ""));
-                        return r.toString();
-                    }
-                    case "exitApp":
-                        TavernService.stop(ctx);
-                        mainHandler.postDelayed(() -> {
-                            try {
-                                finishAffinity();
-                                Process.killProcess(Process.myPid());
-                            } catch (Exception ignored) {}
-                        }, 250);
-                        res.put("ok", true);
-                        return res.toString();
-                    default:
-                        res.put("ok", false);
-                        res.put("error", "未知方法: " + method);
-                        return res.toString();
-                }
-            } catch (Throwable t) {
-                try {
-                    res.put("ok", false);
-                    res.put("error", t.getMessage() == null ? t.toString() : t.getMessage());
-                } catch (Exception ignored) {}
-                return res.toString();
-            }
+        /** 异步桥接：网络/文件类方法不阻塞 WebView UI 线程 */
+        @JavascriptInterface
+        public void callAsync(String method, String payloadJson, String callbackId) {
+            executor.execute(() -> {
+                String result = dispatch(method, payloadJson);
+                String js = "window.__nativeAsyncResolve && window.__nativeAsyncResolve("
+                        + JSONObject.quote(callbackId == null ? "" : callbackId) + ", "
+                        + JSONObject.quote(result) + ")";
+                mainHandler.post(() -> {
+                    if (webView != null) webView.evaluateJavascript(js, null);
+                });
+            });
         }
     }
 }

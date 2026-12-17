@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1" />
   <meta name="theme-color" content="#120c08" />
-  <title>Tavern Deepseek · 酒馆启动器 移动版</title>
+  <title>酒馆一键启动器 Tavern Launcher · 移动版</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -12,153 +12,404 @@
   <div class="snow" aria-hidden="true"></div>
 
   <header class="topbar">
-    <img class="brand-logo" src="logo.png" alt="Tavern Deepseek" />
+    <img class="brand-logo" src="logo.png" alt="酒馆一键启动器" />
     <div class="brand-text">
-      <div class="brand-title">Tavern Deepseek</div>
-      <div class="brand-sub">酒馆启动器 · 移动版 <span class="ver">v3.0.0</span></div>
+      <div class="brand-title">酒馆一键启动器</div>
+      <div class="brand-sub">Tavern Launcher · 移动版 <span class="ver">v3.1.0</span></div>
     </div>
     <span class="xmas-pill">🎄 圣诞特别版</span>
   </header>
 
-  <main class="page">
-    <!-- 本地 SillyTavern -->
-    <section class="card local-card">
-      <div class="card-head">
-        <div class="card-icon">🍺</div>
-        <div class="card-title-wrap">
-          <h2>本地 SillyTavern</h2>
-          <p>手机本机运行 · 本地数据 / 插件 / 自备 API</p>
+  <main class="page" id="app">
+    <!-- ============ Tab 1: 启动 ============ -->
+    <section class="tab-panel active" id="tab-launch">
+      <div class="card local-card">
+        <div class="card-head">
+          <div class="card-icon">🍺</div>
+          <div class="card-title-wrap">
+            <h2>本地 SillyTavern</h2>
+            <p>手机本机运行 · 本地数据 / 插件 / 自备 API</p>
+          </div>
+          <span id="statusBadge" class="badge badge-idle">未启动</span>
         </div>
-        <span id="statusBadge" class="badge badge-idle">未启动</span>
+
+        <p class="muted small">
+          首次启动会把内置 SillyTavern 1.19.1 解压到手机应用私有目录（约 340MB，需等待 1–2 分钟）；之后启动通常只需几秒。
+          角色卡、世界书、正则、预设、插件和 API 配置都保存在手机本地。
+        </p>
+
+        <div id="progressWrap" class="progress-wrap hidden">
+          <div class="progress-label"><span id="progressText">准备中…</span><span id="progressPct">0%</span></div>
+          <div class="progress-bar"><div id="progressFill" class="progress-fill"></div></div>
+        </div>
+
+        <div id="statusMessage" class="status-message">点击下方按钮启动内置 SillyTavern。</div>
+
+        <div class="btn-row">
+          <button id="btnStart" class="btn btn-primary btn-main">
+            <span class="btn-ico">▶</span><span id="btnStartText">启动本地 SillyTavern</span>
+          </button>
+        </div>
+        <div class="btn-row">
+          <button id="btnOpenInApp" class="btn btn-primary btn-main" disabled>
+            📱 应用内打开 SillyTavern <span class="btn-tag">推荐</span>
+          </button>
+        </div>
+        <div class="btn-row two">
+          <button id="btnOpenBrowser" class="btn btn-ghost" disabled>
+            🌐 在浏览器打开
+          </button>
+          <button id="btnRefresh" class="btn btn-ghost">↻ 刷新状态</button>
+        </div>
+        <div class="open-hint">
+          💡 推荐使用「应用内打开 SillyTavern」。部分手机浏览器会隔离本地 Cookie / 存储，导致 API 配置、角色卡、世界书等无法生效；如果使用浏览器打开后看不到配置，请改用应用内打开。
+        </div>
+
+        <details class="details">
+          <summary>高级信息 / 日志</summary>
+          <div class="kv">
+            <span>本地地址</span><code id="localUrl">http://127.0.0.1:11451/</code>
+          </div>
+          <div class="kv">
+            <span>数据目录</span><code id="dataDir">-</code>
+          </div>
+          <div class="kv">
+            <span>运行状态</span><code id="runInfo">-</code>
+          </div>
+          <pre id="logBox" class="log-box">暂无日志</pre>
+        </details>
       </div>
 
-      <p class="muted small">
-        首次启动会把内置 SillyTavern 1.19.1 解压到手机应用私有目录（约 340MB，需等待 1–2 分钟）；之后启动通常只需几秒。
-        角色卡、世界书、正则、预设、插件和 API 配置都保存在手机本地。
-      </p>
-
-      <div id="progressWrap" class="progress-wrap hidden">
-        <div class="progress-label"><span id="progressText">准备中…</span><span id="progressPct">0%</span></div>
-        <div class="progress-bar"><div id="progressFill" class="progress-fill"></div></div>
-      </div>
-
-      <div id="statusMessage" class="status-message">点击下方按钮启动内置 SillyTavern。</div>
-
-      <div class="btn-row">
-        <button id="btnStart" class="btn btn-primary btn-main">
-          <span class="btn-ico">▶</span><span id="btnStartText">启动本地 SillyTavern</span>
+      <div class="quick-grid">
+        <button class="quick-card" data-goto="market">
+          <span class="q-ico">🃏</span>
+          <b>角色卡集市</b>
+          <small id="launchMarketHint">浏览角色卡，一键导入到 SillyTavern 聊天</small>
+        </button>
+        <button class="quick-card" data-goto="api">
+          <span class="q-ico">🔑</span>
+          <b>API 配置</b>
+          <small id="launchApiHint">登录像素酒馆自动配置，或添加多个 API 供应商</small>
         </button>
       </div>
-      <div class="btn-row two">
-        <button id="btnOpenBrowser" class="btn btn-gold" disabled>
-          🌐 在浏览器打开 SillyTavern
-        </button>
-      </div>
-      <div class="btn-row two">
-        <button id="btnOpenInApp" class="btn btn-ghost" disabled>
-          📱 应用内打开
-        </button>
-        <button id="btnRefresh" class="btn btn-ghost">↻ 刷新状态</button>
-      </div>
 
-      <details class="details">
-        <summary>高级信息 / 日志</summary>
-        <div class="kv">
-          <span>本地地址</span><code id="localUrl">http://127.0.0.1:11451/</code>
-        </div>
-        <div class="kv">
-          <span>数据目录</span><code id="dataDir">-</code>
-        </div>
-        <div class="kv">
-          <span>运行状态</span><code id="runInfo">-</code>
-        </div>
-        <pre id="logBox" class="log-box">暂无日志</pre>
-      </details>
-    </section>
-
-    <!-- 在线像素酒馆 -->
-    <section class="card online-card">
-      <div class="online-glow"></div>
-      <div class="card-head">
-        <div class="card-icon">✨</div>
-        <div class="card-title-wrap">
-          <h2>像素酒馆（在线）</h2>
-          <p>推荐使用 · 功能与本地版一致</p>
-        </div>
-        <span class="badge badge-rec">推荐</span>
-      </div>
-      <p class="muted small">
-        不想等待本地启动？直接进入在线像素酒馆：注册登录就能聊天，角色卡集市、世界书、正则、预设、酒馆专属大模型、TTS 和生图功能都在。
-        手机浏览器也可以直接访问 <code>chat.xstavern.com</code>。
-      </p>
-      <div class="btn-row">
-        <button id="btnPixelTavern" class="btn btn-pixeltavern">
-          🎆 进入像素酒馆（在线）
-        </button>
-      </div>
-      <div class="btn-row two">
-        <button id="btnPixelBrowser" class="btn btn-ghost">🌐 外部浏览器打开</button>
-        <button id="btnPixelNewPage" class="btn btn-ghost">🗔 打开新页面</button>
+      <div class="card tips-card">
+        <details class="details" open>
+          <summary>使用说明</summary>
+          <ul class="tips">
+            <li>点击「启动本地 SillyTavern」后，应用会以前台服务方式保持本地服务运行；通知栏会显示运行通知。</li>
+            <li>启动完成后优先点击「应用内打开 SillyTavern」，配置、角色卡和登录状态都保留在当前应用 WebView 中。</li>
+            <li>如果使用外部浏览器打开，本地配置可能不生效；此时请回到应用内打开，或重新启动一次本地 SillyTavern。</li>
+            <li>如果提示登录 SillyTavern，请先在 SillyTavern 登录页创建默认用户账号。</li>
+            <li>退出应用或从最近任务划掉应用后，本地 SillyTavern 会停止运行，需要重新启动。</li>
+          </ul>
+        </details>
       </div>
     </section>
 
-    <!-- API 快速配置 -->
-    <section class="card api-card">
-      <div class="card-head">
-        <div class="card-icon">🔑</div>
-        <div class="card-title-wrap">
-          <h2>API 快速配置</h2>
-          <p>自备 API · 写入本地 SillyTavern</p>
+    <!-- ============ Tab 2: 角色卡集市 ============ -->
+    <section class="tab-panel" id="tab-market">
+      <div class="tab-head">
+        <div>
+          <h2>角色卡集市</h2>
+          <p>与桌面端同一集市 · 角色卡 + 世界书 + 正则 + 预设导入 SillyTavern</p>
+        </div>
+        <button id="btnMarketRefresh" class="btn btn-ghost btn-sm">↻</button>
+      </div>
+
+      <div id="iosMarketNotice" class="card hidden">
+        <div class="status-message">角色卡集市功能当前仅 Android 版支持，iOS 版将在后续版本适配；你仍然可以使用本地 SillyTavern 与在线像素酒馆。</div>
+      </div>
+
+      <div id="marketApp">
+        <div id="marketLoginBar" class="login-bar">
+          <span id="marketLoginText">未登录像素酒馆账号，导入角色卡前请先登录。</span>
+          <button id="btnMarketGoLogin" class="btn btn-gold btn-sm">去登录</button>
+        </div>
+
+        <div class="market-toolbar">
+          <div class="seg" id="marketOriginSeg">
+            <button class="seg-btn active" data-origin="original">原创角色卡</button>
+            <button class="seg-btn" data-origin="public">公开角色卡</button>
+          </div>
+          <div class="search-row">
+            <input id="marketSearch" type="search" placeholder="搜索当前页角色卡…" autocomplete="off" />
+            <label class="switch"><input type="checkbox" id="marketNsfw" /> <span>NSFW</span></label>
+          </div>
+          <div class="filter-row">
+            <select id="marketSort">
+              <option value="popular">最热</option>
+              <option value="downloads">下载最多</option>
+            </select>
+            <select id="marketCategory"><option value="">全部分类</option></select>
+            <select id="marketSeries"><option value="">全部系列</option></select>
+            <select id="marketTag"><option value="">全部标签</option></select>
+          </div>
+        </div>
+
+        <div id="marketStatus" class="status-message">加载中…</div>
+        <div id="marketGrid" class="market-grid"></div>
+        <div class="pager">
+          <button id="marketPrev" class="btn btn-ghost btn-sm" disabled>← 上一页</button>
+          <span id="marketPageInfo">第 1 页</span>
+          <button id="marketNext" class="btn btn-ghost btn-sm" disabled>下一页 →</button>
         </div>
       </div>
-      <p class="muted small">
-        也可以启动后在 SillyTavern 设置页里配置 API。这里可一键写入聊天 API（上下文 1M / 最大回复 2w），支持自己的 OpenAI 兼容接口，或酒馆专属大模型 API。
-      </p>
-      <label class="field">
-        <span>API 地址（Base URL）</span>
-        <input id="apiBase" type="url" value="https://deepseektavern.com/v1" autocomplete="off" spellcheck="false" />
-      </label>
-      <label class="field">
-        <span>API Key</span>
-        <input id="apiKey" type="password" placeholder="sk-..." autocomplete="off" spellcheck="false" />
-      </label>
-      <label class="field">
-        <span>聊天模型</span>
-        <input id="apiModel" type="text" value="deepseek-tavern-v2-pro-ooc" list="modelList" autocomplete="off" spellcheck="false" />
-        <datalist id="modelList">
-          <option value="deepseek-tavern-v2-pro-ooc"></option>
-          <option value="deepseek-tavern-v2-pro"></option>
-          <option value="deepseek-tavern-v2-pro-low"></option>
-          <option value="deepseek-tavern-v2-pro-xhigh"></option>
-        </datalist>
-      </label>
-      <div class="btn-row two">
-        <button id="btnSaveApi" class="btn btn-gold">💾 写入 SillyTavern</button>
-        <button id="btnGetKey" class="btn btn-ghost">🔗 打开像素酒馆获取密钥</button>
+    </section>
+
+    <!-- ============ Tab 3: API ============ -->
+    <section class="tab-panel" id="tab-api">
+      <div class="tab-head">
+        <div>
+          <h2>API 连接</h2>
+          <p>登录像素酒馆自动配置，或管理多个 API 供应商并切换</p>
+        </div>
       </div>
-      <div id="apiMsg" class="status-message">首次使用可到像素酒馆注册登录，在令牌管理中创建 / 复制 API Key。</div>
+
+      <div id="iosApiNotice" class="card hidden">
+        <div class="status-message">账号直连与多 API 供应商管理当前仅 Android 版支持；iOS 版请使用下方快速配置。</div>
+      </div>
+
+      <!-- 像素酒馆账户 -->
+      <section class="card account-card" id="accountCard">
+        <div class="card-head">
+          <div class="card-icon">👤</div>
+          <div class="card-title-wrap">
+            <h2>像素酒馆账户</h2>
+            <p>像素酒馆与酒馆专属大模型同一账号</p>
+          </div>
+          <span id="accountBadge" class="badge badge-idle">未登录</span>
+        </div>
+
+        <div id="loginForm">
+          <p class="muted small">登录后自动创建 <code>launch-tavern-chat</code> 密钥并保存到「酒馆专属大模型」供应商，之后只需选择模型即可一键写入 SillyTavern。</p>
+          <label class="field">
+            <span>账号 / 邮箱</span>
+            <input id="ptUsername" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="像素酒馆账号" />
+          </label>
+          <label class="field">
+            <span>密码</span>
+            <input id="ptPassword" type="password" autocomplete="current-password" placeholder="密码" />
+          </label>
+          <div class="btn-row two">
+            <button id="btnPtLogin" class="btn btn-primary">登录像素酒馆</button>
+            <button id="btnPtRegister" class="btn btn-ghost">打开像素酒馆注册</button>
+          </div>
+          <div id="ptLoginMsg" class="status-message">没有账号？点击「打开像素酒馆注册」网页注册，或直接输入已有账号登录。</div>
+        </div>
+
+        <div id="accountInfo" class="hidden">
+          <div class="account-row">
+            <div>
+              <div class="account-name" id="acctName">-</div>
+              <div class="account-sub" id="acctSub">-</div>
+            </div>
+            <button id="btnPtLogout" class="btn btn-ghost btn-sm">退出登录</button>
+          </div>
+          <div class="kv-line"><span>API 密钥</span><code id="acctKey">-</code></div>
+          <div id="ptAcctMsg" class="status-message ok">已登录像素酒馆，可在下方直接选择模型并应用到 SillyTavern。</div>
+        </div>
+      </section>
+
+      <!-- 酒馆专属大模型 -->
+      <section class="card tavern-model-card" id="tavernModelCard">
+        <div class="card-head">
+          <div class="card-icon">🧠</div>
+          <div class="card-title-wrap">
+            <h2>酒馆专属大模型</h2>
+            <p>登录后直接选择模型 · 自动写入模型 / URL / 密钥</p>
+          </div>
+          <span id="tavernBadge" class="badge badge-idle">未登录</span>
+        </div>
+        <div id="tavernLocked" class="locked-hint">🔒 请先在上方登录像素酒馆账号。登录后会直接显示可选模型，选择模型即可写入 SillyTavern。</div>
+        <div id="tavernUnlocked" class="hidden">
+          <label class="field">
+            <span>选择模型（推荐 OOC · 破限模式）</span>
+            <select id="tavernModelSelect"></select>
+          </label>
+          <div class="btn-row two">
+            <button id="btnApplyTavern" class="btn btn-primary">⚡ 应用此模型到 SillyTavern</button>
+            <button id="btnFetchTavernModels" class="btn btn-ghost">↻ 刷新模型列表</button>
+          </div>
+          <div id="tavernApplyMsg" class="status-message">应用后会把模型、URL、API Key 写入本地 SillyTavern（上下文 1M / 最大回复 2w / 自动连接）。建议应用后点击「应用内打开 SillyTavern」查看；在浏览器打开时配置可能不生效。</div>
+          <button id="btnOpenInAppFromApi" class="btn btn-primary btn-main hidden">📱 应用内打开 SillyTavern 查看效果</button>
+        </div>
+      </section>
+
+      <!-- 多 API 供应商 -->
+      <section class="card providers-card" id="providersCard">
+        <div class="card-head">
+          <div class="card-icon">🔌</div>
+          <div class="card-title-wrap">
+            <h2>API 供应商</h2>
+            <p>可配置多个 API 并随时切换 · 一键写入 SillyTavern</p>
+          </div>
+        </div>
+        <div id="providerList" class="provider-list"></div>
+        <div class="btn-row">
+          <button id="btnAddProvider" class="btn btn-gold btn-main">＋ 添加 API 供应商</button>
+        </div>
+        <div id="providerMsg" class="status-message">支持 OpenAI Chat Completions / OpenAI Responses / Anthropic Messages / Google Gemini。每个供应商可单独保存，随时切换并应用；上下文统一 1M / 最大回复 2w 并开启自动连接。</div>
+      </section>
+
+      <!-- iOS 回退简单 API 配置 -->
+      <section class="card hidden" id="iosApiFallback">
+        <div class="card-head">
+          <div class="card-icon">🔑</div>
+          <div class="card-title-wrap">
+            <h2>API 快速配置</h2>
+            <p>写入本地 SillyTavern（iOS）</p>
+          </div>
+        </div>
+        <label class="field"><span>API 地址（Base URL）</span><input id="iosApiBase" type="url" value="https://deepseektavern.com/v1" autocomplete="off" /></label>
+        <label class="field"><span>API Key</span><input id="iosApiKey" type="password" placeholder="sk-..." autocomplete="off" /></label>
+        <label class="field"><span>模型</span><input id="iosApiModel" type="text" value="deepseek-tavern-v2-pro-ooc" autocomplete="off" /></label>
+        <div class="btn-row"><button id="iosBtnSaveApi" class="btn btn-gold">💾 写入 SillyTavern</button></div>
+        <div id="iosApiMsg" class="status-message">写入后请在启动 SillyTavern 后使用应用内打开。</div>
+      </section>
     </section>
 
-    <!-- 帮助 -->
-    <section class="card tips-card">
-      <details class="details" open>
-        <summary>使用说明</summary>
-        <ul class="tips">
-          <li>点击「启动本地 SillyTavern」后，应用会以前台服务方式保持本地服务运行；通知栏会显示一条运行通知。</li>
-          <li>启动完成后点击「在浏览器打开 SillyTavern」，会跳转到系统浏览器打开 <code>127.0.0.1:11451</code>，也可以「应用内打开」。</li>
-          <li>可在 SillyTavern 的扩展 / 插件页面管理插件，数据与插件都在本机应用私有目录，不上传云端。</li>
-          <li>如果浏览器打开后提示登录，请先在 SillyTavern 登录页创建默认用户账号。</li>
-          <li>在线像素酒馆：点击即进入服务器，功能与本地版一致，注册登录即可用。</li>
-          <li>退出应用或从最近任务划掉应用后，本地 SillyTavern 会停止运行，需要重新启动。</li>
-        </ul>
-      </details>
+    <!-- ============ Tab 4: 版本管理 ============ -->
+    <section class="tab-panel" id="tab-versions">
+      <div class="tab-head">
+        <div>
+          <h2>SillyTavern 版本管理</h2>
+          <p>多版本并存 · 切换使用版本 · 导入本地版本 ZIP</p>
+        </div>
+        <button id="btnVersionRefresh" class="btn btn-ghost btn-sm">↻</button>
+      </div>
+
+      <div id="iosVersionNotice" class="card hidden">
+        <div class="status-message">多版本管理功能当前仅 Android 版支持，iOS 版将在后续版本适配。</div>
+      </div>
+
+      <div id="versionApp">
+        <div class="card">
+          <div class="card-head">
+            <div class="card-icon">📦</div>
+            <div class="card-title-wrap">
+              <h2>已安装版本</h2>
+              <p id="versionActiveInfo">当前使用：内置 SillyTavern 1.19.1</p>
+            </div>
+          </div>
+          <div id="versionList" class="version-list"></div>
+          <div class="btn-row">
+            <button id="btnVersionImport" class="btn btn-gold btn-main">📥 导入本地 SillyTavern 版本 ZIP</button>
+          </div>
+          <div id="versionMsg" class="status-message">内置 SillyTavern 1.19.1 始终可用（首次启动自动解压）。导入其他版本请选择包含 <code>server.js</code>、<code>package.json</code> 和 <code>node_modules</code> 的完整 SillyTavern ZIP。切换版本需在 SillyTavern 未运行时进行，切换后重新启动本地 SillyTavern 生效。</div>
+        </div>
+
+        <div class="card">
+          <details class="details" open>
+            <summary>版本管理说明</summary>
+            <ul class="tips">
+              <li>内置版本 SillyTavern 1.19.1 随 App 提供，始终可用，不能删除。</li>
+              <li>可导入本地 ZIP：在电脑上把包含 <code>node_modules</code> 的 SillyTavern 版本目录打包为 ZIP 后传输到手机，再点击「导入本地 SillyTavern 版本 ZIP」。</li>
+              <li>手机本机无法像桌面端那样运行 npm install，因此导入的 ZIP 需要已经包含完整依赖（node_modules）。</li>
+              <li>新导入的版本不会自动切换，需在列表中点击「使用此版本」。</li>
+              <li>切换版本会共用当前本地酒馆数据（角色卡 / 世界书 / 预设 / API 配置）；切换后重新启动本地 SillyTavern 才会使用新版本。</li>
+              <li>自定义版本可随时删除（需先切换到其他版本）。</li>
+            </ul>
+          </details>
+        </div>
+      </div>
     </section>
 
-    <div class="footer-actions">
-      <button id="btnExit" class="btn btn-danger-ghost">退出应用</button>
-    </div>
-    <div class="footer-note">Tavern Deepseek · 酒馆启动器 移动版 v3.0.0 · 🎄 圣诞特别版</div>
+    <!-- ============ Tab 5: 在线像素酒馆 ============ -->
+    <section class="tab-panel" id="tab-online">
+      <div class="card online-card">
+        <div class="online-glow"></div>
+        <div class="card-head">
+          <div class="card-icon">✨</div>
+          <div class="card-title-wrap">
+            <h2>像素酒馆（在线）</h2>
+            <p>推荐使用 · 功能与本地版一致</p>
+          </div>
+          <span class="badge badge-rec">推荐</span>
+        </div>
+        <p class="muted small">
+          不想等待本地启动？直接进入在线像素酒馆：注册登录就能聊天，角色卡集市、世界书、正则、预设、酒馆专属大模型、TTS 和生图功能都在。
+          手机浏览器也可以直接访问 <code>chat.xstavern.com</code>。
+        </p>
+        <div class="btn-row">
+          <button id="btnPixelTavern" class="btn btn-pixeltavern">🎆 进入像素酒馆（在线）</button>
+        </div>
+        <div class="btn-row two">
+          <button id="btnPixelBrowser" class="btn btn-ghost">🌐 外部浏览器打开</button>
+          <button id="btnPixelNewPage" class="btn btn-ghost">🗔 打开新页面</button>
+        </div>
+      </div>
+
+      <div class="card tips-card">
+        <details class="details" open>
+          <summary>关于在线像素酒馆</summary>
+          <ul class="tips">
+            <li>在线像素酒馆与酒馆一键启动器使用同一套像素酒馆账号。</li>
+            <li>点击「进入像素酒馆（在线）」会在应用内新页面打开，登录一次即可开始聊天。</li>
+            <li>本地 SillyTavern 与在线像素酒馆的数据相互独立，可同时使用。</li>
+          </ul>
+        </details>
+      </div>
+
+      <div class="footer-actions">
+        <button id="btnExit" class="btn btn-danger-ghost">退出应用</button>
+      </div>
+      <div class="footer-note">酒馆一键启动器 Tavern Launcher · 移动版 v3.1.0 · 🎄 圣诞特别版</div>
+    </section>
   </main>
+
+  <!-- 底部导航 -->
+  <nav class="bottom-nav" id="bottomNav" aria-label="主导航">
+    <button class="nav-item active" data-tab="launch"><span class="nav-ico">🍺</span><span>启动</span></button>
+    <button class="nav-item" data-tab="market"><span class="nav-ico">🃏</span><span>集市</span></button>
+    <button class="nav-item" data-tab="api"><span class="nav-ico">🔑</span><span>API</span></button>
+    <button class="nav-item" data-tab="versions"><span class="nav-ico">📦</span><span>版本</span></button>
+    <button class="nav-item" data-tab="online"><span class="nav-ico">✨</span><span>在线</span></button>
+  </nav>
+
+  <!-- 角色卡详情弹窗 -->
+  <div class="modal-backdrop" id="detailModal">
+    <div class="sheet" id="detailSheet">
+      <div class="sheet-handle"></div>
+      <div id="detailContent" class="sheet-body"></div>
+    </div>
+  </div>
+
+  <!-- 全部介绍弹窗 -->
+  <div class="modal-backdrop" id="introModal">
+    <div class="sheet sheet-full">
+      <div class="sheet-head"><b id="introTitle">全部介绍</b><button class="sheet-close" data-close="introModal">✕</button></div>
+      <div id="introContent" class="sheet-body"></div>
+    </div>
+  </div>
+
+  <!-- 供应商编辑弹窗 -->
+  <div class="modal-backdrop" id="providerModal">
+    <div class="sheet">
+      <div class="sheet-handle"></div>
+      <div class="sheet-head"><b id="providerModalTitle">添加 API 供应商</b><button class="sheet-close" data-close="providerModal">✕</button></div>
+      <div class="sheet-body">
+        <input type="hidden" id="providerId" />
+        <label class="field"><span>供应商名称</span><input id="providerName" type="text" placeholder="例如：我的 DeepSeek / OpenRouter" autocomplete="off" /></label>
+        <label class="field"><span>API 格式</span>
+          <select id="providerFormat">
+            <option value="openai">OpenAI Chat Completions（OpenAI 兼容）</option>
+            <option value="responses">OpenAI Responses</option>
+            <option value="anthropic">Anthropic Messages</option>
+            <option value="google">Google Gemini</option>
+          </select>
+        </label>
+        <label class="field"><span>API 地址（Base URL）</span><input id="providerBaseUrl" type="url" placeholder="https://api.example.com/v1" autocomplete="off" spellcheck="false" /></label>
+        <label class="field"><span>API Key</span><input id="providerApiKey" type="password" placeholder="sk-..." autocomplete="off" spellcheck="false" /></label>
+        <label class="field"><span>模型名称</span><input id="providerModel" type="text" list="providerModelOptions" placeholder="例如：deepseek-tavern-v2-pro-ooc" autocomplete="off" spellcheck="false" /><datalist id="providerModelOptions"></datalist></label>
+        <div class="btn-row two">
+          <button id="btnProviderFetchModels" class="btn btn-ghost">测试连接 / 获取模型</button>
+          <button id="btnProviderSave" class="btn btn-primary">保存供应商</button>
+        </div>
+        <div id="providerFormMsg" class="status-message">支持保存多个 API 供应商，随后可在列表中切换并应用到 SillyTavern。</div>
+      </div>
+    </div>
+  </div>
 
   <div id="toast" class="toast"></div>
   <script src="app.js"></script>
