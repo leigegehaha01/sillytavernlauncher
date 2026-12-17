@@ -527,6 +527,25 @@
     </div>
   </div>
 
+  <!-- 余额不足提示弹窗 -->
+  <div class="modal-backdrop" id="balanceModal">
+    <div class="sheet">
+      <div class="sheet-handle"></div>
+      <div class="sheet-head"><b>余额不足，暂时无法下载 / 导入角色卡</b><button class="sheet-close" data-close="balanceModal">✕</button></div>
+      <div class="sheet-body">
+        <p class="unimport-question" id="balanceModalText"></p>
+        <div class="balance-free-note">💡 <b>角色卡本身不收费</b>。充值的金额仅用于在 SillyTavern 聊天时消耗模型 Token，不会因为下载或导入角色卡而额外扣费。</div>
+        <div class="btn-row">
+          <button id="btnBalanceRecharge" class="btn btn-gold btn-main">前往像素酒馆充值</button>
+        </div>
+        <div class="btn-row two">
+          <button id="btnBalanceRecheck" class="btn btn-ghost">我已完成充值，重新检查</button>
+          <button class="btn btn-ghost" data-close="balanceModal">知道了</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="toast"></div>
   <script src="app.js"></script>
 </body>

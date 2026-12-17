@@ -40,7 +40,7 @@ SDK=/path/to/iPhoneOS16.5.sdk ./build-ipa.sh
 ```
 脚本会编译源码、嵌入 `NodeMobile.framework`、内置 `www` / `SillyTavern` / `st_config.yaml`、生成 Info.plist 与图标，ad-hoc 签名并输出 `build/Tavern-Deepseek-3.0.0-ios-unsigned.ipa`。
 - 已编译产物：`release/3.0.0/Tavern-Deepseek-3.0.0-ios-unsigned.ipa`（约 150MB，arm64，ad-hoc 签名，未使用 Apple 开发者证书签名；需用 AltStore / Sideloadly / 开发者证书重签后安装）。
-- 高速下载镜像：`https://github.com/leigegehaha01/sillytavernlauncher/releases
+- 下载：GitHub Releases v3.0.0 资产 `Tavern-Deepseek-3.0.0-ios-unsigned.ipa`。
 
 iOS 限制：切到外部 Safari 后 App 会被挂起，本地 ST 服务停止；因此本地模式使用「应用内打开」（WKWebView 与 Node 在同一 App 前台运行）。App Store 审核与 400MB 体积建议先用 TestFlight 验证。
 
@@ -54,8 +54,7 @@ nodejs-mobile 的 Node 18.20.4 编译时未启用 ICU，因此修复了以下 Un
 ## 发布产物（3.1.1 · 当前版本）
 - `release/3.1.1/Tavern-Deepseek-3.1.1-android-arm64.apk`（约 145MB，versionCode 30101 / versionName 3.1.1）
 - `release/3.1.1/Tavern-Deepseek-3.1.1-android-arm64.aab`（约 159MB）
-- 高速下载：`https://github.com/leigegehaha01/sillytavernlauncher/releases
-- 手机历史版本下载页：`https://launch.deepseektavern.com/mobile-history.html` / `https://launch.deepseektavern.com/ 稳定版简化版 APK、v3.1.0 Beta 存档、iOS v3.0.0 IPA）
+- 手机历史版本下载页：`https://launch.deepseektavern.com/mobile-history.html`（v3.0.0 稳定版简化版 APK、v3.1.0 Beta 存档、iOS v3.0.0 IPA）
 
 ### Android v3.1.1 新增功能
 - 🎄 圣诞开屏动画（与桌面端同款，针对竖屏手机适配；联合像素酒馆，凸显双 12 限时充值活动）
@@ -67,6 +66,8 @@ nodejs-mobile 的 Node 18.20.4 编译时未启用 ICU，因此修复了以下 Un
 - 🧩 插件管理（桌面端同款 10 个常用插件一键下载部署到本地 SillyTavern，支持用户/全局扩展与移除）
 - 📦 SillyTavern 多版本管理（导入本地完整 ZIP、切换版本、删除版本）
 - 📲 应用内打开优先与顶部状态栏/导航栏遮挡修复
+- 💳 角色卡下载 / 导入余额校验：需登录像素酒馆账号且账户余额大于 3 元；余额不足弹窗提示充值，并说明角色卡本身不收费、充值金额仅用于 Token 消耗（桌面端同步）
+- 📜 手机历史版本下载页（v3.0.0 稳定版简化版 APK、v3.1.0 Beta 存档、iOS v3.0.0 IPA）
 
 ## 发布产物（3.0.0）
 - `release/3.0.0/Tavern-Deepseek-3.0.0-android-arm64.apk`（145MB，测试签名）

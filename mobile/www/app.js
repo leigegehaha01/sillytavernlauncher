@@ -103,6 +103,7 @@
     },
     tavernModels: [],
     versions: { activeVersion: '1.19.1', list: [], importing: false, pendingDelete: '', deleteTimer: null },
+    balancePrompt: null,
     resources: { subtab: 'my', data: null, plugins: [], loading: false, pluginLoading: false, pendingRemove: '', removeTimer: null, pendingUnimport: null }
   }
 
@@ -592,6 +593,54 @@
     else { setMsg($('iosApiMsg'), esc((res && res.error) || '写入失败'), 'error'); toast((res && res.error) || '写入失败') }
   }
 
+  // ───────────────────────── Balance guard ─────────────────────────
+  function parseBalanceError(err) {
+    const s = String(err || '')
+    const m = s.match(/BALANCE_LOW\|([\d.]+)\|([\d.]+)/)
+    if (!m) return null
+    return { balance: Number(m[1]) || 0, required: Number(m[2]) || 3 }
+  }
+
+  function marketErrorText(err) {
+    const b = parseBalanceError(err)
+    if (b) {
+      return `像素酒馆账户余额需大于 ${b.required} 元才能下载或导入角色卡（当前余额 ${b.balance.toFixed(2)} 元）。角色卡本身不收费，充值金额仅用于 Token 消耗，请前往像素酒馆充值后再试。`
+    }
+    return err || '操作失败'
+  }
+
+  function showBalancePrompt(err, retry) {
+    const b = parseBalanceError(err)
+    if (!b) return false
+    state.balancePrompt = { balance: b.balance, required: b.required, retry: typeof retry === 'function' ? retry : null }
+    $('balanceModalText').innerHTML = `当前像素酒馆账户余额为 <b>${b.balance.toFixed(2)} 元</b>，下载和导入角色卡需要账户余额<b>大于 ${b.required} 元</b>。`
+    showModal('balanceModal')
+    return true
+  }
+
+  async function openBalanceRecharge() {
+    const res = await callNative('openPixelTavern', { mode: 'inapp' })
+    if (res && res.ok === false) toast(res.error || '打开像素酒馆失败')
+  }
+
+  async function recheckBalance() {
+    const p = state.balancePrompt
+    if (!p) return
+    await refreshSession(false)
+    const bal = Number((state.account && state.account.balance_usd) || 0)
+    if (bal > p.required) {
+      state.balancePrompt = null
+      hideModal('balanceModal')
+      toast(`余额已满足（当前 ${bal.toFixed(2)} 元），继续操作`)
+      if (p.retry) p.retry()
+      else toast('请重新点击下载或导入按钮')
+    } else {
+      p.balance = bal
+      $('balanceModalText').innerHTML = `当前像素酒馆账户余额为 <b>${bal.toFixed(2)} 元</b>，下载和导入角色卡需要账户余额<b>大于 ${p.required} 元</b>。`
+      toast(`余额仍不足：当前 ${bal.toFixed(2)} 元，需大于 ${p.required} 元才能下载或导入角色卡`)
+    }
+  }
+
   // ───────────────────────── Market ─────────────────────────
   function updateMarketLoginBar() {
     const bar = $('marketLoginBar')
@@ -937,6 +986,12 @@
       toast('已导入角色卡：' + (res.cardName || d.card.name))
     } else {
       const err = (res && res.error) || '导入失败'
+      if (parseBalanceError(err)) {
+        d.error = ''
+        renderDetail()
+        showBalancePrompt(err, () => doMarketImport())
+        return
+      }
       d.error = err
       renderDetail()
       if (err.indexOf('登录') >= 0) {
@@ -991,8 +1046,14 @@
       setMsg($('detailResult'), `下载完成：<br/>PNG：<code>${esc(res.pngPath || '')}</code><br/>JSON：<code>${esc(res.jsonPath || '')}</code>`, 'ok')
       toast('已下载 PNG + JSON')
     } else {
-      setMsg($('detailResult'), esc((res && res.error) || '下载失败'), 'error')
-      toast((res && res.error) || '下载失败')
+      const err = (res && res.error) || '下载失败'
+      if (parseBalanceError(err)) {
+        setMsg($('detailResult'), esc(marketErrorText(err)), 'error')
+        showBalancePrompt(err, () => doMarketDownload())
+      } else {
+        setMsg($('detailResult'), esc(err), 'error')
+        toast(err)
+      }
     }
   }
 
@@ -1007,7 +1068,9 @@
     if (!card) {
       const res = await callNative('ptMarketFullCard', { slug, nsfw: state.market.nsfw || !!d.card.nsfw })
       if (!res || res.error) {
-        $('introContent').innerHTML = `<div class="status-message error">${esc((res && res.error) || '读取完整角色卡失败')}</div>`
+        const err = (res && res.error) || '读取完整角色卡失败'
+        $('introContent').innerHTML = `<div class="status-message error">${esc(marketErrorText(err))}</div>`
+        if (parseBalanceError(err)) showBalancePrompt(err, () => { hideModal('introModal'); openFullIntro(); })
         return
       }
       card = res
@@ -1597,6 +1660,9 @@
     $('btnUnimportYes').addEventListener('click', () => confirmUnimport(true))
     $('btnUnimportNo').addEventListener('click', () => confirmUnimport(false))
     $('btnUnimportCancel').addEventListener('click', () => { state.resources.pendingUnimport = null; hideModal('unimportModal') })
+    // balance modal
+    $('btnBalanceRecharge').addEventListener('click', () => openBalanceRecharge())
+    $('btnBalanceRecheck').addEventListener('click', () => recheckBalance())
 
     // modal close handlers
     document.addEventListener('click', e => {

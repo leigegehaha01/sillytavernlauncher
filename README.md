@@ -24,6 +24,8 @@
 > 🎄 **桌面端 v3.1.1**：同步版本号并重新打包 Windows x64 / ARM64、macOS arm64 / x64；保留 v3.0.0 全部能力（像素酒馆全链路集成、角色卡集市、多 API、常用插件、版本管理、圣诞主题）。
 >
 > 📱 **手机本机运行**：Android 安装 APK 即可在手机本机直接运行 SillyTavern 1.19.1，**无需 Termux、无需命令行、无需配置 Node.js / Git**；旧版 **v3.0.0 稳定版简化版 APK** 可在 [手机历史版本下载页](https://launch.deepseektavern.com/mobile-history.html) 获取。
+>
+> 💳 **角色卡下载 / 导入规则（桌面端 + Android v3.1.1）**：需先登录像素酒馆账号，并且像素酒馆账户余额 **大于 3 元** 才能下载或导入角色卡；余额不足时会弹窗提示前往像素酒馆充值，并明确说明 **角色卡本身不收费**，充值金额仅用于 SillyTavern 聊天时消耗模型 Token，不会因下载或导入角色卡额外扣费。
 
 ---
 
@@ -56,7 +58,7 @@
 
 ## 📥 下载安装
 
-> 所有版本均发布在 [GitHub Releases](https://github.com/leigegehaha01/sillytavernlauncher/releases/latest)；官网 [下载页](https://launch.deepseektavern.com/download.html) · [手机历史版本](https://launch.deepseektavern.com/mobile-history.html) 提供「高速国内」与「GitHub 国外下载」并实时统计各客户端下载次数。全部安装包同步托管在高速下载服务器（`https://github.com/leigegehaha01/sillytavernlauncher/releases IPA 仍在 `v3.0.0/`）。
+> 所有版本均发布在 [GitHub Releases](https://github.com/leigegehaha01/sillytavernlauncher/releases/latest)；官网 [下载页](https://launch.deepseektavern.com/download.html) 与 [手机历史版本](https://launch.deepseektavern.com/mobile-history.html) 提供各平台安装包与历史版本下载。所有安装包统一发布在 GitHub Releases（见下方文件列表）。
 
 | 平台 | 架构 | 文件 | 说明 |
 |---|---|---|---|
@@ -213,9 +215,47 @@
 - **不需要 Termux**：Node.js 运行时 + SillyTavern 1.19.1 + 全部依赖已打包进 App，安装后点一下即可在手机本机启动，无需命令行、无需手动配置 Node / Git。
 - **Android v3.1.1**：原生 Java + WebView + JNI 嵌入 **nodejs-mobile 18.20.4**；内置 SillyTavern 1.19.1 资源；前台服务保持运行；支持本地数据 / 插件 / 自备 API；**优先应用内打开**本地 `127.0.0.1:11451`（已修复顶部工具栏被状态栏/导航栏遮挡），浏览器打开会提示配置可能不生效。
 - **Android v3.1.1 新功能**：🎄 手机适配圣诞开屏动画（桌面同款，含像素酒馆双 12 限时充值活动 200/8.5 折、500/8 折、1000+/7.5 折）· 📢 顶部滚动双 12 活动通知 · 🃏 角色卡集市（与桌面端同一集市：原创/公开角色卡、搜索/排序/筛选、详情/全部介绍、下载 PNG+JSON、一键导入角色卡+世界书+正则+预设）· 🔍 集市「已导入」筛选（查看 / 取消导入）· 📚 我的资源（已导入角色卡、世界书、正则、预设；取消导入角色卡时询问是否同时取消关联世界书/正则/预设：「是」一并清理，「否」仅取消角色卡）· 🔑 像素酒馆账号直连模型（登录后直接选模型自动写入 ST，默认推荐 OOC）+ 多 API 供应商（OpenAI / Responses / Anthropic / Gemini）· 🧩 插件管理（桌面端同款 10 个常用插件一键下载部署到手机本地 SillyTavern，支持用户扩展/全局扩展与移除）· 📦 SillyTavern 多版本管理（导入本地完整 ZIP、切换使用版本、删除版本，内置 1.19.1 保留）。
-- **手机历史版本**：[`mobile-history.html`](https://launch.deepseektavern.com/mobile-history.html) 提供 **v3.0.0 稳定版简化版 APK**（仅基础本机启动 / 单 API 快速配置 / 在线像素酒馆）与 v3.1.0 Beta 存档；网页镜像站同样提供 [手机历史版本](https://launch.deepseektavern.com/)。
+- **手机历史版本**：[`mobile-history.html`](https://launch.deepseektavern.com/mobile-history.html) 提供 **v3.0.0 稳定版简化版 APK**（仅基础本机启动 / 单 API 快速配置 / 在线像素酒馆）与 v3.1.0 Beta 存档；
 - **在线像素酒馆**：首页一键进入 [xstavern.com](https://xstavern.com/)（在线像素酒馆）或外部浏览器打开，功能与桌面端一致。
 - **iOS**：Swift + WKWebView + NodeMobile.xcframework，同一套本地 ST 运行逻辑；当前提供 v3.0.0 未签名 IPA（需自签，详见 [mobile/README.md](mobile/README.md)）；v3.1.1 手机端新功能将后续适配 iOS。
+
+#### Android v3.1.1 手机端详细说明
+
+**1. 开屏动画与活动通知**
+- 启动 App 即播放与桌面端同款的像素风雪夜圣诞开屏动画，针对竖屏手机重新适配；展示「酒馆启动器 × 联合像素酒馆」品牌、飘雪、圣诞礼物盒，并突出像素酒馆双 12 限时充值活动（充值 200 享 8.5 折、500 享 8 折、1000 及以上享 7.5 折，12 月结束后恢复原价）。
+- 应用最上方新增循环滚动的双十二充值活动通知条，点击可直达像素酒馆。
+
+**2. 角色卡集市与「已导入」筛选**
+- 「集市」页与桌面端同一数据源：原创角色卡 / 公开角色卡切换，搜索、排序、分类 / 系列 / 标签筛选与 NSFW 开关；详情页展示完整介绍、下载量、评分、世界书 / 正则 / 预设数量。
+- 支持把角色卡 + 世界书 + 正则脚本 + 预设一键导入手机本地 SillyTavern，也可下载 PNG + JSON 到手机下载目录。
+- 勾选「已导入」后只展示已导入的角色卡，可直接查看详情或取消导入。
+
+**3. 我的资源**
+- 「资源 → 我的资源」集中展示本地 SillyTavern 中已导入的角色卡、世界书、正则脚本与预设，并标识随角色卡导入的关联资源。
+- 取消导入角色卡时会弹窗询问：「是否同时取消该角色卡关联的世界书、正则脚本和预设的导入？」
+  - 选「是，一并取消」：清理角色卡 + 关联世界书 + 该角色新增正则 + 预设；
+  - 选「否，仅取消角色卡」：只移除角色卡文件与导入记录，保留世界书 / 正则 / 预设。
+
+**4. 像素酒馆账号直连模型 + 多 API 供应商**
+- 在「API」页登录像素酒馆账号后可直接选择酒馆模型（默认推荐 OOC `deepseek-tavern-v2-pro-ooc`），应用后自动把模型名、API 地址、密钥写入 SillyTavern，并统一 1M 上下文 / 2w 最大回复 / 自动连接。
+- 保留多 API 供应商管理：支持 OpenAI Chat Completions / OpenAI Responses / Anthropic / Google Gemini 的添加、编辑、删除、测试连接、获取模型、设为当前并应用，支持多个 API 切换。
+- 首页按钮顺序改为「应用内打开 SillyTavern」优先，并提示浏览器打开时部分 API 配置可能不生效；修复应用内 WebView 顶部工具栏被状态栏 / 导航栏遮挡的问题。
+
+**5. 插件管理（与桌面端一致）**
+- 「资源 → 插件管理」内置桌面端同款 10 个精选插件：EchoChamber、Horae 时光记忆、Summaryception、Character Creator、Character Library、Stepped Thinking、World Info Recommender、Pathweaver、Image Auto Generation、Chat Top Bar。
+- 一键从 GitHub 下载并部署到手机本地 SillyTavern 的「用户扩展」（`default-user/extensions`）或「全局扩展」（`public/scripts/extensions/third-party`，需先启动一次本地 SillyTavern）；已安装插件可二次确认移除。安装后刷新 SillyTavern 前端并在扩展中启用。
+
+**6. SillyTavern 多版本管理**
+- 「版本」页支持导入本地完整 SillyTavern ZIP（需包含 `node_modules` 与 `manifest`/`server.js` 等完整目录）作为新版本、在多个版本间切换「使用此版本」、删除不再需要的版本；内置 1.19.1 不可删除，可随时切回。
+
+**7. 角色卡下载 / 导入的余额校验（桌面端 + Android）**
+- 桌面端与 Android v3.1.1 都会在下载 / 导入角色卡前，用当前像素酒馆登录会话向服务器校验最新余额：**必须已登录像素酒馆账号，且账户余额大于 3 元**。
+- 余额不足时弹出「余额不足」提示，写明当前余额与「需大于 3 元」，并提供「前往像素酒馆充值」与「我已完成充值，重新检查」按钮；提示中明确说明：**角色卡本身不收费**，充值的金额仅用于 SillyTavern 聊天时消耗模型 Token，不会因下载或导入角色卡而额外扣费。
+- 若服务器返回余额不足错误（`required_balance_usd` / `balance_usd`），客户端同样会解析并弹出该提示；请同时确保服务端对集市下载接口执行余额校验。
+- 登录失效时会提示先重新登录像素酒馆账号；下载 / 导入前也会检查 SillyTavern 是否已初始化（请先启动一次本地 SillyTavern）。
+
+**8. 手机历史版本下载页**
+- 桌面官网与镜像站均新增 `mobile-history.html`：可下载 v3.0.0 稳定版简化版 APK（仅基础本机启动 / 单 API 快速配置 / 在线像素酒馆）、v3.1.0 Beta 存档与 iOS v3.0.0 未签名 IPA；最新 Android 下载链接统一指向 v3.1.1。
 - 移动端推荐在线像素酒馆：点击「进入像素酒馆（在线）」直接打开新页面使用，功能与桌面一致。
 
 ### 11. 圣诞特别版与主题美化

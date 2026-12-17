@@ -23,6 +23,55 @@ use tauri::{AppHandle, Manager};
 
 const CHAT_BASE: &str = "https://chat.xstavern.com";
 const TAVERN_BASE: &str = "https://deepseektavern.com";
+/// 下载 / 导入角色卡前要求像素酒馆账户余额必须大于该值（元 / balance_usd 单位）
+pub const MIN_MARKET_BALANCE: f64 = 3.0;
+const MARKET_BALANCE_LOW_PREFIX: &str = "BALANCE_LOW";
+
+fn balance_low_error(balance: f64, required: f64) -> String {
+    format!("{}|{:.2}|{:.2}", MARKET_BALANCE_LOW_PREFIX, balance, required)
+}
+
+fn save_session_file(app: &AppHandle, session: &PtSessionFile) {
+    if let Ok(txt) = serde_json::to_string_pretty(session) {
+        let _ = write_private_file(&session_path(app), &txt);
+    }
+}
+
+/// 从服务端刷新当前登录会话与最新余额；cookie 失效时返回 Err。
+async fn ensure_market_balance(app: &AppHandle) -> Result<f64, String> {
+    let mut session = load_session(app)
+        .filter(|s| !s.cookie.is_empty())
+        .ok_or_else(|| "请先登录像素酒馆账号后再下载或导入角色卡（登录入口：API 连接 → 像素酒馆账户）".to_string())?;
+    let client = build_client(app, 12)?;
+    let resp = client
+        .get(format!("{}/api/session", CHAT_BASE))
+        .header("Cookie", &session.cookie)
+        .header("Accept", "application/json")
+        .send()
+        .await
+        .map_err(|e| format!("校验像素酒馆余额失败，请检查网络后重试: {}", e))?;
+    let status = resp.status();
+    let body: Value = resp.json().await.unwrap_or(Value::Null);
+    if status == reqwest::StatusCode::UNAUTHORIZED
+        || status == reqwest::StatusCode::FORBIDDEN
+        || !body.get("success").and_then(|v| v.as_bool()).unwrap_or(false)
+    {
+        return Err("像素酒馆登录状态已失效，请重新登录像素酒馆账号后再下载或导入角色卡".to_string());
+    }
+    if let Some(bal) = body
+        .get("user")
+        .and_then(|u| u.get("balance_usd"))
+        .and_then(|v| v.as_f64())
+    {
+        session.balance_usd = bal;
+        save_session_file(app, &session);
+    }
+    let balance = session.balance_usd;
+    if balance <= MIN_MARKET_BALANCE {
+        return Err(balance_low_error(balance, MIN_MARKET_BALANCE));
+    }
+    Ok(balance)
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 路径 & HTTP 基础
@@ -462,7 +511,16 @@ pub async fn pt_session_status(app: AppHandle) -> Result<PtAccountInfo, String> 
                 Ok(resp) if resp.status().is_success() => {
                     let body: Value = resp.json().await.unwrap_or(Value::Null);
                     if body.get("success").and_then(|v| v.as_bool()).unwrap_or(false) {
-                        return Ok(build_account_info(&app, Some(s.clone())).await);
+                        let mut refreshed = s.clone();
+                        if let Some(bal) = body
+                            .get("user")
+                            .and_then(|u| u.get("balance_usd"))
+                            .and_then(|v| v.as_f64())
+                        {
+                            refreshed.balance_usd = bal;
+                            save_session_file(&app, &refreshed);
+                        }
+                        return Ok(build_account_info(&app, Some(refreshed)).await);
                     }
                 }
                 _ => {}
@@ -628,11 +686,21 @@ async fn download_market_file(
                 continue;
             }
         }
-        if status == reqwest::StatusCode::UNAUTHORIZED || status == reqwest::StatusCode::FORBIDDEN {
-            return Err("像素酒馆登录状态已失效，请重新登录".to_string());
-        }
         if !status.is_success() {
             let t = resp.text().await.unwrap_or_default();
+            if let Ok(v) = serde_json::from_str::<Value>(&t) {
+                let req = v.get("required_balance_usd").and_then(|x| x.as_f64());
+                let bal = v.get("balance_usd").and_then(|x| x.as_f64());
+                if req.is_some() || bal.is_some() {
+                    return Err(balance_low_error(
+                        bal.unwrap_or(0.0),
+                        req.unwrap_or(MIN_MARKET_BALANCE),
+                    ));
+                }
+            }
+            if status == reqwest::StatusCode::UNAUTHORIZED || status == reqwest::StatusCode::FORBIDDEN {
+                return Err("请先登录像素酒馆账号，或登录状态已失效".to_string());
+            }
             return Err(format!("下载失败 (HTTP {}): {}", status.as_u16(), t.chars().take(200).collect::<String>()));
         }
         let bytes = resp.bytes().await.map_err(|e| format!("读取下载内容失败: {}", e))?;
@@ -918,6 +986,8 @@ async fn get_market_card_bytes(app: &AppHandle, slug: &str, nsfw: bool) -> Resul
             if session.cookie.is_empty() {
                 return Err("请先登录像素酒馆账号再导入集市角色卡".to_string());
             }
+            // 下载角色卡前刷新会话并校验余额必须大于 3 元
+            ensure_market_balance(app).await?;
             // 复用同一个 HTTP 客户端，并行下载 JSON 与 PNG，显著缩短导入等待时间
             let client = build_client(app, 60)?;
             let (json_res, png_res) = tokio::join!(
@@ -941,6 +1011,7 @@ pub async fn pt_market_prefetch(app: AppHandle, slug: String, nsfw: Option<bool>
 /// 获取完整角色卡数据（用于「查看全部介绍」：完整描述 / 世界书 / 正则 / 预设）
 #[tauri::command]
 pub async fn pt_market_full_card(app: AppHandle, slug: String, nsfw: Option<bool>) -> Result<Value, String> {
+    ensure_market_balance(&app).await?;
     let entry = get_market_card_bytes(&app, &slug, nsfw.unwrap_or(false)).await?;
     let card: Value = serde_json::from_slice(&entry.json).map_err(|e| format!("解析角色卡 JSON 失败: {}", e))?;
     Ok(card)
@@ -958,6 +1029,7 @@ pub struct PtMarketDownloadResult {
 /// 下载角色卡 PNG 图片与 JSON 到系统「下载/像素酒馆角色卡」目录
 #[tauri::command]
 pub async fn pt_market_download_card(app: AppHandle, slug: String, nsfw: Option<bool>) -> Result<PtMarketDownloadResult, String> {
+    ensure_market_balance(&app).await?;
     let entry = get_market_card_bytes(&app, &slug, nsfw.unwrap_or(false)).await?;
     let card: Value = serde_json::from_slice(&entry.json).map_err(|e| format!("解析角色卡 JSON 失败: {}", e))?;
     let raw_name = card
@@ -1167,6 +1239,9 @@ pub async fn pt_market_import(
     if imported_map.contains_key(&slug) {
         return Err("该角色卡已导入 SillyTavern；如需重新导入请先点击「取消导入」".to_string());
     }
+
+    // 下载 / 导入角色卡前必须确认已登录像素酒馆账号且账户余额大于 3 元
+    ensure_market_balance(&app).await?;
 
     // 下载原卡 JSON 与 PNG（命中预取缓存，未缓存时并发下载）
     let cached = get_market_card_bytes(&app, &slug, is_nsfw).await?;

@@ -40,6 +40,37 @@ public final class PixelTavernManager {
     private static final String TAG = "PixelTavern";
     public static final String CHAT_BASE = "https://chat.xstavern.com";
     public static final String TAVERN_BASE = "https://deepseektavern.com";
+    /** 下载 / 导入角色卡前要求像素酒馆账户余额必须大于该值（元 / balance_usd 单位） */
+    public static final double MIN_MARKET_BALANCE = 3.0;
+
+    private static String balanceLowError(double balance, double required) {
+        return String.format(Locale.US, "BALANCE_LOW|%.2f|%.2f", balance, required);
+    }
+
+    /** 刷新登录会话并校验余额必须大于 3 元；余额不足返回 BALANCE_LOW|余额|要求值 */
+    private static double ensureMarketBalance() throws Exception {
+        JSONObject s = loadSession();
+        if (s == null || s.optString("chatCookie", "").isEmpty()) {
+            throw new IOException("请先登录像素酒馆账号后再下载或导入角色卡（登录入口：API → 像素酒馆账号）");
+        }
+        Map<String, String> h = headers("Cookie", s.optString("chatCookie", ""), "Accept", "application/json", "Referer", CHAT_BASE + "/", "Origin", CHAT_BASE);
+        Resp r = http("GET", CHAT_BASE + "/api/session", h, null, 12, 2);
+        JSONObject j = r.json();
+        if (r.status == 401 || r.status == 403 || r.status < 200 || r.status >= 300 || !j.optBoolean("success")) {
+            throw new IOException("像素酒馆登录状态已失效，请重新登录像素酒馆账号后再下载或导入角色卡");
+        }
+        JSONObject u = j.optJSONObject("user");
+        double balance = s.optDouble("balanceUsd", 0);
+        if (u != null && u.has("balance_usd")) {
+            balance = u.optDouble("balance_usd", balance);
+            s.put("balanceUsd", balance);
+            saveSession(s);
+        }
+        if (balance <= MIN_MARKET_BALANCE) {
+            throw new IOException(balanceLowError(balance, MIN_MARKET_BALANCE));
+        }
+        return balance;
+    }
     private static final String UA = "TavernLauncherMobile/3.1.1";
     private static final int MAX_IMAGE_CACHE = 80;
 
@@ -232,6 +263,11 @@ public final class PixelTavernManager {
                         Resp r = http("GET", CHAT_BASE + "/api/session", headers("Cookie", cookie, "Accept", "application/json"), null, 10, 3);
                         JSONObject j = r.json();
                         if (r.status >= 200 && r.status < 300 && j.optBoolean("success")) {
+                            JSONObject u = j.optJSONObject("user");
+                            if (u != null && u.has("balance_usd")) {
+                                s.put("balanceUsd", u.optDouble("balance_usd", s.optDouble("balanceUsd", 0)));
+                                saveSession(s);
+                            }
                             return buildAccountInfo(s);
                         }
                     } catch (Exception e) {
@@ -865,9 +901,17 @@ public final class PixelTavernManager {
                 String loc = r.firstHeader("Location");
                 if (!loc.isEmpty()) { current = new URL(new URL(current), loc).toString(); continue; }
             }
-            if (r.status == 401 || r.status == 403) throw new IOException("请先登录像素酒馆账号，或登录状态已失效");
             if (r.status < 200 || r.status >= 300) {
                 String t = r.text();
+                try {
+                    JSONObject ej = new JSONObject(t);
+                    if (ej.has("required_balance_usd") || ej.has("balance_usd")) {
+                        double required = ej.optDouble("required_balance_usd", MIN_MARKET_BALANCE);
+                        double balance = ej.optDouble("balance_usd", 0);
+                        throw new IOException(balanceLowError(balance, required));
+                    }
+                } catch (org.json.JSONException ignored) {}
+                if (r.status == 401 || r.status == 403) throw new IOException("请先登录像素酒馆账号，或登录状态已失效");
                 throw new IOException("下载失败 (HTTP " + r.status + "): " + (t.length() > 200 ? t.substring(0, 200) : t));
             }
             return r.body;
@@ -877,6 +921,7 @@ public final class PixelTavernManager {
 
     public static JSONObject marketFullCard(JSONObject p) throws Exception {
         String slug = p.optString("slug", "");
+        ensureMarketBalance();
         byte[] jsonBytes = downloadMarketFile(slug, "json", p.optBoolean("nsfw", false));
         JSONObject card = new JSONObject(new String(jsonBytes, StandardCharsets.UTF_8));
         if (!card.has("data") && !card.has("name")) throw new IOException("集市返回的数据不是有效的角色卡");
@@ -886,6 +931,7 @@ public final class PixelTavernManager {
     public static JSONObject marketDownloadCard(JSONObject p) throws Exception {
         String slug = p.optString("slug", "");
         boolean nsfw = p.optBoolean("nsfw", false);
+        ensureMarketBalance();
         byte[] jsonBytes = downloadMarketFile(slug, "json", nsfw);
         byte[] pngBytes = downloadMarketFile(slug, "png", nsfw);
         JSONObject card = new JSONObject(new String(jsonBytes, StandardCharsets.UTF_8));
@@ -1459,6 +1505,7 @@ public final class PixelTavernManager {
         if (!new File(userDir(), "settings.json").exists()) {
             throw new IllegalStateException("SillyTavern 尚未初始化：请先启动一次 SillyTavern，待就绪后再导入角色卡");
         }
+        ensureMarketBalance();
 
         byte[] pngBytes = downloadMarketFile(slug, "png", nsfw);
         byte[] jsonBytes = downloadMarketFile(slug, "json", nsfw);

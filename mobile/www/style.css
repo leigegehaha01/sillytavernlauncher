@@ -746,3 +746,6 @@ details.raw-details summary { cursor: pointer; font-size: 12px; color: var(--gol
 .search-row input { min-width: 120px; }
 
 .plugin-folder { font-size: 10px; color: var(--dim); font-family: ui-monospace, Menlo, monospace; margin-left: auto; max-width: 46%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.balance-free-note { background: #121714; border: 1px solid #3a4038; border-radius: 10px; padding: 10px 11px; font-size: 12px; line-height: 1.7; color: #b9b29e; margin: 0 0 12px; }
+.balance-free-note b { color: #a9d8a0; }

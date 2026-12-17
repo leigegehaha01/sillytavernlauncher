@@ -118,7 +118,71 @@ const filteredResources = computed(() => {
   )
 })
 
-const errorText = (e: any) => (typeof e === 'string' ? e : e?.message || String(e))
+const balancePrompt = ref<{ balance: number; required: number } | null>(null)
+const pendingBalanceAction = ref<null | (() => void)>(null)
+
+const parseBalanceError = (e: any): { balance: number; required: number } | null => {
+  const s = typeof e === 'string' ? e : e?.message || String(e)
+  const m = s.match(/BALANCE_LOW\|([\d.]+)\|([\d.]+)/)
+  if (!m) return null
+  return { balance: Number(m[1]) || 0, required: Number(m[2]) || 3 }
+}
+
+const errorText = (e: any) => {
+  const b = parseBalanceError(e)
+  if (b) {
+    return `像素酒馆账户余额需大于 ${b.required} 元才能下载或导入角色卡（当前余额 ${b.balance.toFixed(2)} 元）。角色卡本身不收费，充值金额仅用于 Token 消耗，请前往像素酒馆充值后再试。`
+  }
+  return typeof e === 'string' ? e : e?.message || String(e)
+}
+
+const showBalancePrompt = (e: any, retry?: () => void) => {
+  const b = parseBalanceError(e)
+  if (!b) return false
+  balancePrompt.value = b
+  pendingBalanceAction.value = retry || null
+  return true
+}
+
+const openRecharge = async () => {
+  balancePrompt.value = null
+  const url = 'https://chat.xstavern.com/'
+  if (!isTauri) {
+    window.open(url, '_blank')
+    return
+  }
+  try {
+    await invoke('pt_open_web_window', { url, title: '像素酒馆 · 充值', label: 'pixel-tavern-recharge' })
+  } catch (e: any) {
+    toast.error('打开像素酒馆失败: ' + errorText(e))
+  }
+}
+
+const recheckBalance = async () => {
+  if (!isTauri) return
+  try {
+    const info = await invoke<any>('pt_session_status')
+    if (!info?.loggedIn) {
+      toast.error('像素酒馆登录状态已失效，请先重新登录')
+      return
+    }
+    const bal = Number(info.balanceUsd ?? 0)
+    const required = balancePrompt.value?.required ?? 3
+    if (bal > required) {
+      balancePrompt.value = null
+      const act = pendingBalanceAction.value
+      pendingBalanceAction.value = null
+      toast.success(`余额已满足（当前 ${bal.toFixed(2)} 元），继续操作`)
+      if (act) act()
+      else toast.info('请重新点击下载或导入按钮')
+    } else {
+      balancePrompt.value = { balance: bal, required }
+      toast.error(`余额仍不足：当前 ${bal.toFixed(2)} 元，需大于 ${required} 元才能下载或导入角色卡`)
+    }
+  } catch (e: any) {
+    toast.error('检查余额失败: ' + errorText(e))
+  }
+}
 
 const formattedSize = (bytes: number) => {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B'
@@ -467,6 +531,7 @@ const loadFullCard = async (force = false) => {
     fullCardJson.value = res
   } catch (e: any) {
     fullError.value = errorText(e)
+    showBalancePrompt(e, () => { loadFullCard(true) })
   } finally {
     fullLoading.value = false
   }
@@ -484,7 +549,7 @@ const downloadMarketCard = async () => {
     const res = await invoke<any>('pt_market_download_card', { slug: detailCard.value.slug, nsfw: detailNsfw.value })
     toast.success(`已下载 PNG 图片与 JSON：${res.dir}`, { duration: 5000 })
   } catch (e: any) {
-    toast.error('下载失败: ' + errorText(e))
+    if (!showBalancePrompt(e, () => downloadMarketCard())) toast.error('下载失败: ' + errorText(e))
   } finally {
     downloading.value = false
   }
@@ -516,8 +581,12 @@ const doImport = async () => {
     loadImportedStatus()
     toast.success(`已导入角色卡：${res.cardName}，请刷新 SillyTavern 前端后查看`, { duration: 6000 })
   } catch (e: any) {
-    importError.value = errorText(e)
-    toast.error('导入失败: ' + importError.value)
+    if (showBalancePrompt(e, () => doImport())) {
+      importError.value = ''
+    } else {
+      importError.value = errorText(e)
+      toast.error('导入失败: ' + importError.value)
+    }
   } finally {
     importing.value = false
   }
@@ -883,7 +952,7 @@ onMounted(() => {
                   <PhSparkle :size="15" /> {{ importing ? '正在下载并导入...' : '一键导入 SillyTavern' }}
                 </button>
                 <p class="text-[10px]" style="color: #74796d;">
-                  打开详情时已自动并发预加载角色卡数据，查看介绍 / 下载 / 一键导入共享缓存，导入更快。需要先登录像素酒馆账号；世界书会自动关联到角色卡，正则写入 ST 正则扩展并启用，预设写入 OpenAI Settings 并激活。
+                  打开详情时已自动并发预加载角色卡数据，查看介绍 / 下载 / 一键导入共享缓存，导入更快。需要先登录像素酒馆账号，且账户余额需大于 3 元才能下载或导入角色卡（角色卡本身不收费，充值仅用于 Token 消耗）；世界书会自动关联到角色卡，正则写入 ST 正则扩展并启用，预设写入 OpenAI Settings 并激活。
                 </p>
               </template>
             </div>
@@ -1054,6 +1123,32 @@ onMounted(() => {
             </details>
           </template>
         </div>
+      </div>
+    </div>
+
+    <!-- 余额不足提示 -->
+    <div v-if="balancePrompt" class="fixed inset-0 z-[500] flex items-center justify-center p-6"
+      style="background: rgba(5,7,6,.84); backdrop-filter: blur(5px);" @click.self="balancePrompt = null">
+      <div class="rounded-2xl w-full max-w-md p-5"
+        style="background: #1b201c; border: 2px solid #e5b65b; box-shadow: 5px 5px 0 rgba(5,7,6,.92);">
+        <div class="text-base font-bold mb-2" style="color: #e5b65b;">余额不足，暂时无法下载 / 导入角色卡</div>
+        <div class="text-xs leading-relaxed mb-3" style="color: #cfc8b4;">
+          当前像素酒馆账户余额为 <b style="color: #eee7d5;">{{ balancePrompt.balance.toFixed(2) }} 元</b>，下载和导入角色卡需要账户余额<b style="color: #e5b65b;">大于 {{ balancePrompt.required }} 元</b>。
+        </div>
+        <div class="rounded-lg p-3 text-xs leading-relaxed mb-4" style="background: #121714; border: 1px solid #3a4038; color: #aaa994;">
+          💡 <b style="color: #9dc996;">角色卡本身不收费</b>。充值的金额仅用于在 SillyTavern 聊天时消耗模型 Token，不会因为下载或导入角色卡而额外扣费。
+        </div>
+        <div class="flex gap-2">
+          <button class="flex-1 py-2.5 rounded-lg text-sm font-bold active:scale-[.99]"
+            style="background: linear-gradient(180deg, #e5b65b, #c2973c); color: #14110b; border: 2px solid #ffd986;"
+            @click="openRecharge">前往像素酒馆充值</button>
+          <button class="px-4 py-2.5 rounded-lg text-sm font-bold active:scale-[.99]"
+            style="background: #242a23; color: #eee7d5; border: 1px solid #5a5f52;"
+            @click="balancePrompt = null">知道了</button>
+        </div>
+        <button class="mt-3 text-[11px] underline" style="color: #8fb4d6;" @click="recheckBalance">
+          我已完成充值，重新检查余额
+        </button>
       </div>
     </div>
   </div>
