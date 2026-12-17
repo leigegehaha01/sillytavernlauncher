@@ -1,0 +1,35 @@
+{
+  "updatedAt": "2026-12-17",
+  "versions": [
+    {
+      "version": "1.19.1",
+      "builtin": true,
+      "date": "2026-11-19",
+      "notes": "内置版本（随 App 提供，无需下载）"
+    },
+    {
+      "version": "1.19.0",
+      "date": "2026-09-14",
+      "notes": "SillyTavern 1.19.0 历史版本（手机适配包，含完整 node_modules）",
+      "size": 136464086,
+      "sha256": "aa7be9c85087a6734e75eb1d8bd66a4d7e67add3ea92f75157060a6d747bcb49",
+      "url": "https://github.com/leigegehaha01/sillytavernlauncher/releases/download/st-versions/SillyTavern-1.19.0-mobile.zip"
+    },
+    {
+      "version": "1.18.0",
+      "date": "2026-05-03",
+      "notes": "SillyTavern 1.18.0 历史版本（手机适配包，含完整 node_modules）",
+      "size": 136413536,
+      "sha256": "ebf05a8c46b55e2399366a453315aa076b9b71dc4eb357fff4e53c83aac5ba18",
+      "url": "https://github.com/leigegehaha01/sillytavernlauncher/releases/download/st-versions/SillyTavern-1.18.0-mobile.zip"
+    },
+    {
+      "version": "1.17.0",
+      "date": "2026-03-28",
+      "notes": "SillyTavern 1.17.0 历史版本（手机适配包，含完整 node_modules）",
+      "size": 136384480,
+      "sha256": "18b51cbbf3e37e601eb00d5dcc9d25235ec219a96babf2428b258861b9137309",
+      "url": "https://github.com/leigegehaha01/sillytavernlauncher/releases/download/st-versions/SillyTavern-1.17.0-mobile.zip"
+    }
+  ]
+}
