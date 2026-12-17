@@ -539,7 +539,7 @@ select, input[type="search"], input[type="text"], input[type="password"], input[
 }
 .seg-btn.active { background: linear-gradient(180deg, #e5b65b, #c2973c); color: #14110b; box-shadow: 0 2px 8px rgba(229,182,91,.2); }
 .search-row { display: flex; align-items: center; gap: 8px; }
-.search-row input { flex: 1; min-width: 0; }
+.search-row input:not([type="checkbox"]) { flex: 1; min-width: 0; }
 .switch { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--muted); white-space: nowrap; flex-shrink: 0; }
 .switch input { accent-color: var(--gold); width: 16px; height: 16px; }
 .filter-row { display: grid; grid-template-columns: 0.8fr 1fr 1fr 1fr; gap: 6px; }
@@ -749,3 +749,136 @@ details.raw-details summary { cursor: pointer; font-size: 12px; color: var(--gol
 
 .balance-free-note { background: #121714; border: 1px solid #3a4038; border-radius: 10px; padding: 10px 11px; font-size: 12px; line-height: 1.7; color: #b9b29e; margin: 0 0 12px; }
 .balance-free-note b { color: #a9d8a0; }
+
+/* ============ v3.2.0 mobile UI optimizations ============ */
+/* Custom compact checkboxes (Android WebView default checkbox ignores size unless appearance is reset) */
+input[type="checkbox"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  min-width: 16px;
+  margin: 0;
+  padding: 0;
+  flex-shrink: 0;
+  border: 1.5px solid #6f6040;
+  border-radius: 4.5px;
+  background-color: #121714;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 11px 11px;
+  vertical-align: middle;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+input[type="checkbox"]:checked {
+  background-color: var(--gold);
+  border-color: var(--gold-bright);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%2314110b' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round' d='M3.4 8.4l3.1 3.1 6.1-6.6'/%3E%3C/svg%3E");
+}
+input[type="checkbox"]:focus { outline: none; }
+.switch { gap: 5px; font-size: 11px; }
+.switch input[type="checkbox"] { width: 15px; height: 15px; min-width: 15px; border-radius: 4px; background-size: 10px 10px; }
+.search-row { gap: 6px; }
+.search-row .switch {
+  padding: 4px 7px;
+  border-radius: 8px;
+  background: #121714;
+  border: 1px solid #2e3530;
+  line-height: 1;
+}
+.search-row .imported-switch { color: #a9d8a0; border-color: rgba(116, 166, 109, .35); }
+.import-opts label, .plugin-global-switch { line-height: 1.5; }
+
+/* Header running state: green ripple around logo + "酒馆已启动" pill */
+.brand-logo-wrap {
+  position: relative;
+  width: 38px; height: 38px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  display: flex; align-items: center; justify-content: center;
+}
+.brand-logo-wrap .brand-logo { display: block; width: 38px; height: 38px; position: relative; z-index: 1; }
+.brand-logo-wrap::before,
+.brand-logo-wrap::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  border: 2px solid rgba(74, 222, 128, .9);
+  box-shadow: 0 0 10px rgba(74, 222, 128, .35);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+.brand-logo-wrap.running::before { animation: brand-ripple 1.9s ease-out infinite; }
+.brand-logo-wrap.running::after { animation: brand-ripple 1.9s ease-out .95s infinite; }
+.brand-logo-wrap.running .brand-logo {
+  border-color: #7ee2a8;
+  box-shadow: 0 0 16px rgba(74, 222, 128, .68), 0 0 0 1px rgba(126, 226, 168, .5);
+}
+@keyframes brand-ripple {
+  0% { transform: scale(.82); opacity: .95; }
+  70% { transform: scale(1.72); opacity: .35; }
+  100% { transform: scale(2.05); opacity: 0; }
+}
+.st-running-pill {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+  font-weight: 800;
+  color: #b9f6ce;
+  padding: 4px 8px;
+  border-radius: 99px;
+  border: 1px solid rgba(74, 222, 128, .65);
+  background: rgba(30, 122, 70, .32);
+  box-shadow: 0 0 12px rgba(74, 222, 128, .28);
+  white-space: nowrap;
+}
+.st-running-pill i {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: #4ade80;
+  box-shadow: 0 0 0 0 rgba(74, 222, 128, .65);
+  animation: st-pill-dot 1.4s ease-out infinite;
+}
+@keyframes st-pill-dot {
+  0% { box-shadow: 0 0 0 0 rgba(74, 222, 128, .65); }
+  100% { box-shadow: 0 0 0 7px rgba(74, 222, 128, 0); }
+}
+.topbar.running .xmas-pill { display: none; }
+
+/* Bottom nav: 角色卡集市 label fits */
+.nav-item[data-tab="market"] { font-size: 9.5px; letter-spacing: -.02em; }
+.bottom-nav .nav-item { padding-left: 1px; padding-right: 1px; }
+@media (max-width: 370px) {
+  .nav-item[data-tab="market"] { font-size: 8.5px; }
+}
+
+/* Online ST version list */
+.version-notes { font-size: 11px; color: var(--muted); line-height: 1.55; margin-top: 2px; }
+.version-actions .btn[disabled] { opacity: .5; }
+.online-version-downloading {
+  margin-top: 8px;
+  font-size: 11px;
+  color: var(--gold-bright);
+}
+.mini-progress { height: 6px; border-radius: 99px; background: #0c100d; border: 1px solid #2e3530; overflow: hidden; margin-top: 5px; }
+.mini-progress > i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #c2973c, #ffd986); transition: width .25s ease; }
+
+/* Update modal */
+#updateModal .status-message { margin-top: 2px; }
+.update-notes { white-space: pre-wrap; }
+
+/* force compact market filter checkboxes */
+.search-row input[type="checkbox"], .switch input[type="checkbox"] {
+  flex: 0 0 15px !important;
+  width: 15px !important;
+  height: 15px !important;
+  min-width: 15px !important;
+  min-height: 0 !important;
+  max-height: 15px !important;
+  padding: 0 !important;
+  line-height: 15px !important;
+}

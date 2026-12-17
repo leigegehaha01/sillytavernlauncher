@@ -21,6 +21,7 @@ import ChatDialog from './components/ChatDialog.vue'
 import OneClickCapsule from './components/OneClickCapsule.vue'
 import ChristmasSplash from './components/ChristmasSplash.vue'
 import ChristmasDecor from './components/ChristmasDecor.vue'
+import AppUpdateModal from './components/AppUpdateModal.vue'
 import { initConsoleState, consoleStatus, stopProcess, setConsoleRouter } from './lib/consoleState'
 import { checkUpdate } from './lib/updater'
 import { Dialog } from './lib/useDialog'
@@ -191,6 +192,8 @@ onMounted(async () => {
     :greeting="xmasGreeting"
     @close="closeXmasSplash"
   />
+  <!-- 应用内更新弹窗 -->
+  <AppUpdateModal />
 </template>
 
 <style scoped></style>

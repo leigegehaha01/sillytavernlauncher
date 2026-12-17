@@ -5667,7 +5667,7 @@ dependencies = [
 
 [[package]]
 name = "tavern-deepseek-launcher"
-version = "3.1.1"
+version = "3.2.0"
 dependencies = [
  "catch-unwind",
  "chrono",
@@ -5688,6 +5688,7 @@ dependencies = [
  "serde_json",
  "serde_yaml",
  "sevenz-rust",
+ "sha2",
  "sys-locale",
  "sysinfo",
  "tar",

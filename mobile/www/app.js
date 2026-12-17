@@ -102,7 +102,8 @@
       metaLoadedFor: '', loading: false, detail: null, lastImport: null
     },
     tavernModels: [],
-    versions: { activeVersion: '1.19.1', list: [], importing: false, pendingDelete: '', deleteTimer: null },
+    versions: { activeVersion: '1.19.1', list: [], importing: false, pendingDelete: '', deleteTimer: null, online: [], onlineLoading: false, downloadingId: '', onlineProgress: null, pendingReplace: null },
+    update: { checking: false, downloading: false, info: null },
     balancePrompt: null,
     resources: { subtab: 'my', data: null, plugins: [], loading: false, pluginLoading: false, pendingRemove: '', removeTimer: null, pendingUnimport: null }
   }
@@ -122,7 +123,7 @@
       if (!state.providers.providers.length) refreshProviders()
       refreshSession()
     }
-    if (tab === 'versions' && state.isAndroidUi) loadVersions()
+    if (tab === 'versions' && state.isAndroidUi) { loadVersions(); loadOnlineVersions(true) }
     if (tab === 'resources' && state.isAndroidUi) loadResources()
     if (tab === 'launch') refreshStatus()
   }
@@ -133,9 +134,12 @@
     progressPct: $('progressPct'), progressFill: $('progressFill'), statusMessage: $('statusMessage'),
     btnStart: $('btnStart'), btnStartText: $('btnStartText'), btnOpenInApp: $('btnOpenInApp'),
     btnOpenBrowser: $('btnOpenBrowser'), btnRefresh: $('btnRefresh'), localUrl: $('localUrl'),
-    dataDir: $('dataDir'), runInfo: $('runInfo'), logBox: $('logBox')
+    dataDir: $('dataDir'), runInfo: $('runInfo'), logBox: $('logBox'),
+    stopRow: $('stopRow'), btnStop: $('btnStop'), btnStopText: $('btnStopText'),
+    topbar: $('topbar'), brandLogoWrap: $('brandLogoWrap'), stRunningPill: $('stRunningPill')
   }
   let lastState = null
+  let stopping = false
   let pollTimer = null
   let busyPoll = false
   let slowTimer = null
@@ -155,6 +159,16 @@
     const ready = !!stateObj.ready
     const running = !!stateObj.running
     const error = stateObj.error || ''
+    const active = ready || running || starting || extracting
+
+    if (launchEls.topbar) launchEls.topbar.classList.toggle('running', ready)
+    if (launchEls.brandLogoWrap) launchEls.brandLogoWrap.classList.toggle('running', ready)
+    if (launchEls.stRunningPill) launchEls.stRunningPill.classList.toggle('hidden', !ready)
+    if (launchEls.stopRow) {
+      launchEls.stopRow.classList.toggle('hidden', !(active || stopping))
+      if (launchEls.btnStop) launchEls.btnStop.disabled = stopping
+      if (launchEls.btnStopText) launchEls.btnStopText.textContent = stopping ? '正在关闭 SillyTavern…' : '关闭 SillyTavern'
+    }
 
     if (stateObj.port) launchEls.localUrl.textContent = `http://127.0.0.1:${stateObj.port}/`
     if (stateObj.dataDir) launchEls.dataDir.textContent = stateObj.dataDir
@@ -220,6 +234,25 @@
       if (ready || !running) stopPolling()
       else scheduleSlowPoll()
     }
+  }
+
+  async function stopLocalTavern() {
+    if (stopping) return
+    stopping = true
+    if (lastState) renderLaunch(lastState)
+    $('statusMessage').classList.remove('error', 'ok')
+    $('statusMessage').textContent = '正在关闭 SillyTavern…'
+    const res = await callNative('stopTavern', {})
+    stopping = false
+    if (res && res.ok === false) {
+      toast(res.error || '关闭 SillyTavern 失败')
+      refreshStatus()
+      return
+    }
+    toast('已关闭 SillyTavern')
+    if (res && res.state) renderLaunch(res.state)
+    setTimeout(refreshStatus, 500)
+    setTimeout(refreshStatus, 1400)
   }
 
   async function pollStatus() {
@@ -1263,6 +1296,263 @@
     }
   }
 
+  // ───────────────────────── Online SillyTavern versions ─────────────────────────
+  function fmtMb(bytes) {
+    const n = Number(bytes) || 0
+    if (n <= 0) return ''
+    if (n >= 1024 * 1024) return (n / 1024 / 1024).toFixed(n >= 100 * 1024 * 1024 ? 0 : 1) + ' MB'
+    return Math.max(1, Math.round(n / 1024)) + ' KB'
+  }
+
+  async function loadOnlineVersions(silent) {
+    if (!state.isAndroidUi) return
+    const listEl = $('onlineVersionList')
+    const msg = $('onlineVersionMsg')
+    if (!listEl) return
+    if (state.versions.onlineLoading) return
+    state.versions.onlineLoading = true
+    if (!silent) setMsg(msg, '<span class="spinner"></span>正在获取在线 SillyTavern 版本列表…')
+    else if (!state.versions.online.length) setMsg(msg, '<span class="spinner"></span>正在获取在线 SillyTavern 版本列表…')
+    const res = await callNative('listOnlineTavernVersions', {})
+    state.versions.onlineLoading = false
+    if (res && res.ok) {
+      state.versions.online = res.versions || []
+      renderOnlineVersions()
+      if (res.fromNetwork === false) setMsg(msg, esc(res.warning || '在线列表获取失败，已显示内置版本列表'), 'error')
+      else setMsg(msg, '在线版本来自 GitHub（在线拉取的是已适配手机本机运行的完整版本包，含 node_modules）。拉取后会询问是否替换本地 SillyTavern；各版本可随时切换。', 'ok')
+    } else {
+      listEl.innerHTML = '<div class="res-empty">在线版本列表获取失败，请检查网络后点击右上角刷新重试。</div>'
+      setMsg(msg, esc((res && res.error) || '获取在线版本列表失败'), 'error')
+    }
+  }
+
+  function updateOnlineProgressDom() {
+    const p = state.versions.onlineProgress || {}
+    const total = Number(p.total) || 0
+    const downloaded = Number(p.downloaded) || 0
+    const pct = total > 0 ? Math.min(100, Math.round(downloaded * 100 / total)) : (p.phase === 'extracting' ? 100 : 0)
+    let text = '正在准备下载…'
+    if (p.phase === 'downloading') text = `正在下载 ${pct}%` + (total > 0 ? ` · ${fmtMb(downloaded)} / ${fmtMb(total)}` : downloaded > 0 ? ` · ${fmtMb(downloaded)}` : '')
+    else if (p.phase === 'verifying') text = '下载完成，正在校验 SHA256…'
+    else if (p.phase === 'extracting') text = '正在解压版本文件… ' + (downloaded > 0 ? fmtMb(downloaded) : '')
+    else if (p.phase === 'done') text = '安装完成'
+    $$('[data-oprog-bar]').forEach(e => { e.style.width = Math.max(p.phase === 'downloading' ? 3 : 0, pct) + '%' })
+    $$('[data-oprog-text]').forEach(e => { e.textContent = text })
+    const msg = $('onlineVersionMsg')
+    if (msg && state.versions.downloadingId) setMsg(msg, '<span class="spinner"></span>' + esc(text))
+  }
+
+  function renderOnlineVersions() {
+    const listEl = $('onlineVersionList')
+    if (!listEl) return
+    const items = state.versions.online || []
+    if (!items.length) {
+      listEl.innerHTML = '<div class="res-empty">暂无在线版本信息，请点击刷新。</div>'
+      return
+    }
+    listEl.innerHTML = items.map(v => {
+      const ver = v.version || v.id
+      const active = !!v.active
+      const installed = !!v.installed || !!v.builtin
+      const downloading = state.versions.downloadingId === ver
+      const badge = v.builtin ? '<span class="fmt-badge">内置</span>' : (installed ? '<span class="fmt-badge">已安装</span>' : '<span class="fmt-badge">在线</span>')
+      const meta = []
+      if (v.date) meta.push('发布日期：' + v.date)
+      if (v.size) meta.push('约 ' + fmtMb(v.size))
+      meta.push(installed ? '已安装' : '未安装')
+      let actions = ''
+      if (active) actions += '<span class="active-badge">当前使用</span>'
+      else if (installed) actions += `<button class="btn btn-gold btn-xs" data-oact="use" data-vid="${esc(ver)}">使用此版本</button>`
+      else actions += `<button class="btn btn-gold btn-xs" data-oact="download" data-vid="${esc(ver)}" ${state.versions.downloadingId ? 'disabled' : ''}>${downloading ? '正在拉取…' : '在线拉取'}</button>`
+      return `<div class="version-item ${active ? 'active' : ''}">
+        <div class="version-top">
+          <b>SillyTavern ${esc(ver)}</b>
+          ${badge}
+          ${active ? '<span class="active-badge">当前使用</span>' : ''}
+        </div>
+        <div class="version-meta">${esc(meta.join(' · '))}</div>
+        ${v.notes ? `<div class="version-notes">${esc(v.notes)}</div>` : ''}
+        ${downloading ? '<div class="online-version-downloading" data-oprog-text>正在准备下载…</div><div class="mini-progress"><i data-oprog-bar></i></div>' : ''}
+        <div class="version-actions">${actions}</div>
+      </div>`
+    }).join('')
+    if (state.versions.downloadingId) {
+      state.versions.onlineProgress = state.versions.onlineProgress || { phase: 'starting', downloaded: 0, total: 0 }
+      updateOnlineProgressDom()
+    }
+  }
+
+  async function downloadOnlineVersion(id) {
+    if (!state.isAndroidUi) return
+    if (state.versions.downloadingId) { toast('已有版本正在拉取，请稍候'); return }
+    const item = (state.versions.online || []).find(v => (v.version || v.id) === id)
+    if (!item) return
+    if (item.installed || item.builtin) { await onVersionAction('use', id); return }
+    state.versions.downloadingId = id
+    state.versions.onlineProgress = { phase: 'starting', downloaded: 0, total: item.size || 0 }
+    renderOnlineVersions()
+    setMsg($('onlineVersionMsg'), `<span class="spinner"></span>正在下载 SillyTavern ${esc(id)}，请保持网络畅通…`)
+    const poll = setInterval(async () => {
+      const pr = await callNative('getVersionDownloadProgress', {})
+      if (pr && pr.ok) { state.versions.onlineProgress = pr; updateOnlineProgressDom() }
+    }, 500)
+    const res = await callNative('downloadTavernVersion', {
+      version: item.version || id,
+      url: item.url || '',
+      sha256: item.sha256 || '',
+      size: item.size || 0
+    })
+    clearInterval(poll)
+    state.versions.downloadingId = ''
+    state.versions.onlineProgress = null
+    if (res && res.ok) {
+      setMsg($('onlineVersionMsg'), `已拉取 SillyTavern ${esc(res.version || id)}，已添加到已安装版本列表。`, 'ok')
+      await loadVersions(true)
+      await loadOnlineVersions(true)
+      askReplaceVersion(res, item)
+    } else {
+      const err = (res && res.error) || '在线拉取版本失败'
+      setMsg($('onlineVersionMsg'), esc(err), 'error')
+      toast(err)
+      renderOnlineVersions()
+    }
+  }
+
+  function askReplaceVersion(res, item) {
+    const id = res.id || res.version || (item && (item.version || item.id))
+    state.versions.pendingReplace = { id, version: res.version || id, name: res.name || '' }
+    $('replaceVersionTitle').textContent = 'SillyTavern ' + (res.version || id)
+    $('replaceVersionText').innerHTML = `已成功在线拉取并解压 <b>SillyTavern ${esc(res.version || id)}</b>。<br/>是否用它<b>替换当前本地 SillyTavern</b>？`
+    showModal('replaceVersionModal')
+  }
+
+  async function replaceLocalWithVersion(id) {
+    const msg = $('onlineVersionMsg')
+    setMsg(msg, '<span class="spinner"></span>正在检查并切换版本…')
+    const st = await callNative('getStatus', {})
+    const s = (st && st.ok !== false) ? (st.state || st) : {}
+    if (s.ready || s.running || s.starting || s.extracting) {
+      setMsg(msg, '<span class="spinner"></span>正在关闭 SillyTavern 并切换版本…')
+      await callNative('stopTavern', {})
+      for (let i = 0; i < 20; i++) {
+        await new Promise(r => setTimeout(r, 300))
+        const st2 = await callNative('getStatus', {})
+        const s2 = (st2 && st2.ok !== false) ? (st2.state || st2) : {}
+        if (!(s2.ready || s2.running || s2.starting || s2.extracting)) break
+      }
+      refreshStatus()
+    }
+    const res = await callNative('setTavernVersion', { version: id })
+    if (res && res.ok) {
+      state.versions.activeVersion = res.activeVersion || id
+      await loadVersions(true)
+      await loadOnlineVersions(true)
+      setMsg(msg, esc(res.message || ('已切换到 SillyTavern ' + id)), 'ok')
+      setMsg($('versionMsg'), esc(res.message || ('已切换到 SillyTavern ' + id)), 'ok')
+      toast('已替换本地 SillyTavern 为 ' + id + '，请重新启动本地 SillyTavern')
+    } else {
+      const err = (res && res.error) || '切换版本失败'
+      setMsg(msg, esc(err), 'error')
+      setMsg($('versionMsg'), esc(err), 'error')
+      toast(err)
+    }
+  }
+
+  // ───────────────────────── In-app update (Android) ─────────────────────────
+  function updatePctText(pr) {
+    const total = Number((pr && pr.total) || 0)
+    const downloaded = Number((pr && pr.downloaded) || 0)
+    const phase = (pr && pr.phase) || ''
+    if (phase === 'downloading' && total > 0) return { pct: Math.min(100, Math.round(downloaded * 100 / total)), text: `正在下载更新 ${Math.min(100, Math.round(downloaded * 100 / total))}% · ${fmtMb(downloaded)} / ${fmtMb(total)}` }
+    if (phase === 'downloading') return { pct: 5, text: '正在下载更新…' + (downloaded > 0 ? ' ' + fmtMb(downloaded) : '') }
+    if (phase === 'verifying') return { pct: 98, text: '下载完成，正在校验 SHA256…' }
+    if (phase === 'installing') return { pct: 100, text: '校验通过，正在打开系统安装界面…' }
+    if (phase === 'done') return { pct: 100, text: '更新包已下载完成' }
+    if (phase === 'starting') return { pct: 2, text: '正在准备下载更新…' }
+    return { pct: 0, text: '正在准备下载更新…' }
+  }
+
+  function renderUpdateProgress(pr) {
+    const { pct, text } = updatePctText(pr)
+    $('updateProgressWrap').classList.remove('hidden')
+    $('updateProgressText').textContent = text
+    $('updateProgressPct').textContent = pct > 0 ? pct + '%' : ''
+    $('updateProgressFill').style.width = pct + '%'
+  }
+
+  async function autoDownloadUpdate() {
+    const info = state.update.info
+    if (!info || state.update.downloading) return
+    state.update.downloading = true
+    $('btnUpdateAuto').disabled = true
+    $('btnUpdateAuto').textContent = '正在自动下载更新…'
+    setMsg($('updateMsg'), '<span class="spinner"></span>发现新版本，正在自动下载更新包…')
+    renderUpdateProgress({ phase: 'starting', downloaded: 0, total: info.size || 0 })
+    const poll = setInterval(async () => {
+      const pr = await callNative('getAppUpdateProgress', {})
+      if (pr && pr.ok) renderUpdateProgress(pr)
+    }, 500)
+    const res = await callNative('downloadAppUpdate', {
+      latestVersion: info.latestVersion,
+      downloadUrl: info.downloadUrl || '',
+      githubUrl: info.githubUrl || '',
+      sha256: info.sha256 || '',
+      size: info.size || 0,
+      fileName: info.fileName || ''
+    })
+    clearInterval(poll)
+    state.update.downloading = false
+    $('btnUpdateAuto').disabled = false
+    if (res && res.ok) {
+      renderUpdateProgress({ phase: 'done', downloaded: info.size || 0, total: info.size || 0 })
+      setMsg($('updateMsg'), esc(res.message || '更新包已下载并校验，正在打开系统安装界面…'), 'ok')
+      $('btnUpdateAuto').textContent = '再次打开系统安装界面'
+      toast('更新包已下载，请在系统安装界面完成安装')
+    } else {
+      const err = (res && res.error) || '下载更新失败'
+      setMsg($('updateMsg'), esc(err), 'error')
+      $('btnUpdateAuto').textContent = '重新自动下载更新'
+      toast(err)
+    }
+  }
+
+  function showUpdateModal() {
+    const info = state.update.info
+    if (!info) return
+    $('updateTitle').textContent = `发现新版本 v${info.latestVersion}`
+    $('updateText').innerHTML = `当前版本 v${esc(info.currentVersion || '')} → 最新版本 <b>v${esc(info.latestVersion)}</b>${info.releasedAt ? '（' + esc(info.releasedAt) + '）' : ''}<br/><span class="update-notes">${esc(info.notes || '')}</span>`
+    setMsg($('updateMsg'), '<span class="spinner"></span>发现新版本，准备自动下载更新…')
+    $('updateProgressWrap').classList.add('hidden')
+    $('btnUpdateAuto').disabled = false
+    $('btnUpdateAuto').textContent = '立即自动更新'
+    showModal('updateModal')
+  }
+
+  async function checkAppUpdate(manual) {
+    if (!state.isAndroidUi) return
+    if (state.update.checking) return
+    state.update.checking = true
+    if (manual) toast('正在检查应用更新…')
+    const res = await callNative('checkAppUpdate', {})
+    state.update.checking = false
+    if (!res || res.ok === false) {
+      const err = (res && res.error) || '检查更新失败'
+      if (manual) toast(err)
+      return
+    }
+    if (!res.hasUpdate) {
+      if (manual) toast('当前已是最新版本 v' + (res.currentVersion || '3.2.0'))
+      return
+    }
+    try {
+      const dismissed = localStorage.getItem('tavern_update_dismissed')
+      if (!manual && dismissed === res.latestVersion) return
+    } catch (e) {}
+    state.update.info = res
+    showUpdateModal()
+    autoDownloadUpdate()
+  }
+
   // ───────────────────────── My Resources ─────────────────────────
   function syncResourceSegUi() {
     $$('#resourceSeg .seg-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-rseg') === state.resources.subtab))
@@ -1541,6 +1831,7 @@
       startPolling(700)
       setTimeout(refreshStatus, 900)
     })
+    $('btnStop').addEventListener('click', () => stopLocalTavern())
     $('btnOpenInApp').addEventListener('click', async () => {
       const res = await callNative('openTavernInApp', {})
       if (res && res.ok === false) toast(res.error || '打开失败')
@@ -1632,7 +1923,41 @@
     $('marketNext').addEventListener('click', () => { if (state.market.page < state.market.totalPages) loadMarket(state.market.page + 1) })
 
     // versions
-    $('btnVersionRefresh').addEventListener('click', () => { loadVersions().then(() => toast('版本列表已刷新')) })
+    $('btnVersionRefresh').addEventListener('click', () => { loadVersions(); loadOnlineVersions(false).then(() => toast('版本列表已刷新')) })
+    $('btnOnlineVersionRefresh').addEventListener('click', () => loadOnlineVersions(false))
+    $('onlineVersionList').addEventListener('click', e => {
+      const btn = e.target.closest('[data-oact]')
+      if (!btn) return
+      const act = btn.getAttribute('data-oact')
+      const vid = btn.getAttribute('data-vid')
+      if (act === 'download') downloadOnlineVersion(vid)
+      else if (act === 'use') onVersionAction('use', vid)
+    })
+    $('btnReplaceYes').addEventListener('click', async () => {
+      const pr = state.versions.pendingReplace
+      state.versions.pendingReplace = null
+      hideModal('replaceVersionModal')
+      if (pr && pr.id) await replaceLocalWithVersion(pr.id)
+    })
+    $('btnReplaceNo').addEventListener('click', () => {
+      state.versions.pendingReplace = null
+      hideModal('replaceVersionModal')
+      toast('已保留版本，可在「已安装版本」中点击「使用此版本」切换')
+      loadVersions(true)
+    })
+    // in-app update modal
+    $('btnUpdateAuto').addEventListener('click', () => autoDownloadUpdate())
+    $('btnUpdateWebsite').addEventListener('click', async () => {
+      const url = (state.update.info && state.update.info.websiteUrl) || 'https://launch.deepseektavern.com/download.html'
+      const res = await callNative('openUrl', { url, mode: 'external' })
+      if (res && res.ok === false) toast(res.error || '打开官网失败')
+    })
+    $('btnCheckAppUpdate').addEventListener('click', () => checkAppUpdate(true))
+    $('updateModal').addEventListener('click', e => {
+      if (e.target.closest('[data-close="updateModal"]') || e.target === $('updateModal')) {
+        if (state.update.info) { try { localStorage.setItem('tavern_update_dismissed', state.update.info.latestVersion) } catch (err) {} }
+      }
+    })
     $('btnVersionImport').addEventListener('click', pickVersionZip)
     $('versionList').addEventListener('click', e => {
       const btn = e.target.closest('[data-vact]')
@@ -1679,6 +2004,7 @@
     refreshSession(false)
     refreshProviders()
     document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshStatus() })
+    setTimeout(() => { if (state.isAndroidUi) checkAppUpdate(false) }, 4200)
   }
   init()
 })()

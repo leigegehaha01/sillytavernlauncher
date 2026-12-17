@@ -94,6 +94,19 @@ public class TavernService extends Service {
     }
 
     @Override
+    public void onDestroy() {
+        try {
+            TavernManager.markStoppedForService();
+        } catch (Throwable ignored) {}
+        super.onDestroy();
+        // Node runtime 在独立 :tavern 进程中运行；销毁服务时结束该进程以彻底关闭 Node 线程，
+        // 同时主界面进程保留，下次启动会创建全新的 :tavern 进程重新初始化 V8。
+        try {
+            android.os.Process.killProcess(android.os.Process.myPid());
+        } catch (Throwable ignored) {}
+    }
+
+    @Override
     public IBinder onBind(Intent intent) {
         return null;
     }

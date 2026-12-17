@@ -35,13 +35,16 @@
     <button class="xs-skip" type="button" id="btnSkipSplash">点击跳过 ›</button>
   </div>
 
-  <header class="topbar">
-    <img class="brand-logo" src="logo.png" alt="酒馆一键启动器" />
+  <header class="topbar" id="topbar">
+    <div class="brand-logo-wrap" id="brandLogoWrap">
+      <img class="brand-logo" src="logo.png" alt="酒馆一键启动器" />
+    </div>
     <div class="brand-text">
       <div class="brand-title">酒馆一键启动器</div>
-      <div class="brand-sub">Tavern Launcher · 移动版 <span class="ver">v3.1.1</span></div>
+      <div class="brand-sub">Tavern Launcher · 移动版 <span class="ver">v3.2.0</span></div>
     </div>
     <span class="xmas-pill">🎄 圣诞特别版</span>
+    <span class="st-running-pill hidden" id="stRunningPill"><i></i>酒馆已启动</span>
   </header>
 
   <div class="marquee-bar" id="marqueeBar" role="button" aria-label="像素酒馆双十二充值活动">
@@ -79,6 +82,11 @@
         <div class="btn-row">
           <button id="btnStart" class="btn btn-primary btn-main">
             <span class="btn-ico">▶</span><span id="btnStartText">启动本地 SillyTavern</span>
+          </button>
+        </div>
+        <div class="btn-row hidden" id="stopRow">
+          <button id="btnStop" class="btn btn-danger-ghost btn-main">
+            <span class="btn-ico">■</span><span id="btnStopText">关闭 SillyTavern</span>
           </button>
         </div>
         <div class="btn-row">
@@ -146,6 +154,12 @@
           </ul>
         </details>
       </div>
+
+      <div class="footer-actions">
+        <button id="btnCheckAppUpdate" class="btn btn-ghost btn-sm">↻ 检查应用更新</button>
+        <button id="btnExit" class="btn btn-danger-ghost">退出应用</button>
+      </div>
+      <div class="footer-note">酒馆一键启动器 Tavern Launcher · 移动版 v3.2.0 · 🎄 圣诞特别版</div>
     </section>
 
     <!-- ============ Tab 2: 角色卡集市 ============ -->
@@ -342,6 +356,19 @@
         </div>
 
         <div class="card">
+          <div class="card-head">
+            <div class="card-icon">🌐</div>
+            <div class="card-title-wrap">
+              <h2>在线拉取 SillyTavern 版本</h2>
+              <p>在线获取不同历史版本 · 拉取后可替换本地或保留切换</p>
+            </div>
+            <button id="btnOnlineVersionRefresh" class="btn btn-ghost btn-sm">↻</button>
+          </div>
+          <div id="onlineVersionMsg" class="status-message">点击刷新获取在线版本列表；在线版本为已适配手机本机运行的完整包（含 node_modules）。</div>
+          <div id="onlineVersionList" class="version-list"></div>
+        </div>
+
+        <div class="card">
           <details class="details" open>
             <summary>版本管理说明</summary>
             <ul class="tips">
@@ -446,17 +473,13 @@
         </details>
       </div>
 
-      <div class="footer-actions">
-        <button id="btnExit" class="btn btn-danger-ghost">退出应用</button>
-      </div>
-      <div class="footer-note">酒馆一键启动器 Tavern Launcher · 移动版 v3.1.1 · 🎄 圣诞特别版</div>
     </section>
   </main>
 
   <!-- 底部导航 -->
   <nav class="bottom-nav" id="bottomNav" aria-label="主导航">
     <button class="nav-item active" data-tab="launch"><span class="nav-ico">🍺</span><span>启动</span></button>
-    <button class="nav-item" data-tab="market"><span class="nav-ico">🃏</span><span>集市</span></button>
+    <button class="nav-item" data-tab="market"><span class="nav-ico">🃏</span><span>角色卡集市</span></button>
     <button class="nav-item" data-tab="resources"><span class="nav-ico">📚</span><span>资源</span></button>
     <button class="nav-item" data-tab="api"><span class="nav-ico">🔑</span><span>API</span></button>
     <button class="nav-item" data-tab="versions"><span class="nav-ico">📦</span><span>版本</span></button>
@@ -541,6 +564,50 @@
         <div class="btn-row two">
           <button id="btnBalanceRecheck" class="btn btn-ghost">我已完成充值，重新检查</button>
           <button class="btn btn-ghost" data-close="balanceModal">知道了</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 在线版本替换确认弹窗 -->
+  <div class="modal-backdrop" id="replaceVersionModal">
+    <div class="sheet">
+      <div class="sheet-handle"></div>
+      <div class="sheet-head"><b>是否用新版本替换本地 SillyTavern？</b><button class="sheet-close" data-close="replaceVersionModal">✕</button></div>
+      <div class="sheet-body">
+        <p class="unimport-card-name" id="replaceVersionTitle"></p>
+        <p class="unimport-question" id="replaceVersionText"></p>
+        <div class="btn-row">
+          <button id="btnReplaceYes" class="btn btn-primary btn-main">是，替换本地并切换到该版本</button>
+        </div>
+        <div class="btn-row two">
+          <button id="btnReplaceNo" class="btn btn-ghost">否，保留版本稍后切换</button>
+          <button class="btn btn-ghost" data-close="replaceVersionModal">取消</button>
+        </div>
+        <div class="status-message" style="margin-top:8px">选「是」会关闭正在运行的 SillyTavern（如有），并把新拉取的版本设为当前使用版本；选「否」会保留在已安装版本列表中，可稍后点击「使用此版本」切换。本地角色卡/世界书/预设/API 配置共用，不受影响。</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 应用内更新弹窗 -->
+  <div class="modal-backdrop" id="updateModal">
+    <div class="sheet">
+      <div class="sheet-handle"></div>
+      <div class="sheet-head"><b>应用内更新</b><button class="sheet-close" data-close="updateModal">✕</button></div>
+      <div class="sheet-body">
+        <p class="unimport-card-name" id="updateTitle">发现新版本</p>
+        <p class="unimport-question" id="updateText"></p>
+        <div class="progress-wrap hidden" id="updateProgressWrap">
+          <div class="progress-label"><span id="updateProgressText">正在下载更新…</span><span id="updateProgressPct"></span></div>
+          <div class="progress-bar"><div id="updateProgressFill" class="progress-fill"></div></div>
+        </div>
+        <div class="status-message" id="updateMsg"></div>
+        <div class="btn-row">
+          <button id="btnUpdateAuto" class="btn btn-primary btn-main">立即自动更新</button>
+        </div>
+        <div class="btn-row two">
+          <button id="btnUpdateWebsite" class="btn btn-ghost">去官网手动下载</button>
+          <button class="btn btn-ghost" data-close="updateModal">稍后</button>
         </div>
       </div>
     </div>

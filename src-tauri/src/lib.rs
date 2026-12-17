@@ -18,6 +18,7 @@ pub mod secrets;
 pub mod tavern_api;
 pub mod deep_tavern;
 pub mod pixel_tavern;
+pub mod app_update;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 顶层 use
@@ -308,6 +309,9 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
+            // 应用内更新
+            app_update::check_app_update,
+            app_update::download_and_install_update,
             // 通用
             config::greet,
             config::get_app_config,

@@ -69,7 +69,7 @@ public class MainActivity extends Activity {
         s.setAllowFileAccessFromFileURLs(true);
         s.setAllowUniversalAccessFromFileURLs(true);
         s.setMediaPlaybackRequiresUserGesture(false);
-        s.setUserAgentString(s.getUserAgentString() + " TavernLauncherMobile/3.1.1");
+        s.setUserAgentString(s.getUserAgentString() + " TavernLauncherMobile/3.2.0");
 
         webView.setWebChromeClient(new WebChromeClient());
         webView.setWebViewClient(new WebViewClient() {
@@ -188,9 +188,21 @@ public class MainActivity extends Activity {
             switch (method) {
                 case "getStatus":
                     return TavernManager.getStatus().toString();
-                case "startTavern":
+                case "startTavern": {
+                    JSONObject cur = TavernManager.getStatus().optJSONObject("state");
+                    if (cur != null && (cur.optBoolean("ready") || cur.optBoolean("running"))) {
+                        return TavernManager.getStatus().toString();
+                    }
+                    TavernManager.markStartPending();
                     TavernService.start(this);
                     return TavernManager.getStatus().toString();
+                }
+                case "stopTavern": {
+                    TavernService.stop(this);
+                    TavernManager.markStopped();
+                    res.put("ok", true);
+                    return TavernManager.getStatus().toString();
+                }
                 case "openTavernBrowser":
                     if (!TavernManager.getStatus().optJSONObject("state").optBoolean("ready")) {
                         res.put("ok", false);
@@ -334,6 +346,18 @@ public class MainActivity extends Activity {
                     return TavernManager.setActiveVersion(payload.optString("version", "")).toString();
                 case "deleteTavernVersion":
                     return TavernManager.deleteVersion(payload.optString("version", "")).toString();
+                case "listOnlineTavernVersions":
+                    return TavernManager.listOnlineVersions().toString();
+                case "downloadTavernVersion":
+                    return TavernManager.downloadOnlineVersion(payload).toString();
+                case "getVersionDownloadProgress":
+                    return TavernManager.getOnlineDownloadProgress().toString();
+                case "checkAppUpdate":
+                    return AppUpdateManager.checkUpdate(this).toString();
+                case "getAppUpdateProgress":
+                    return AppUpdateManager.getProgress().toString();
+                case "downloadAppUpdate":
+                    return AppUpdateManager.downloadAndInstall(this, payload).toString();
                 case "pickTavernVersionZip": {
                     mainHandler.post(() -> {
                         try {

@@ -51,7 +51,7 @@ public class WebActivity extends Activity {
         s.setJavaScriptCanOpenWindowsAutomatically(true);
         s.setSupportMultipleWindows(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
-        s.setUserAgentString(s.getUserAgentString() + " TavernLauncherMobile/3.1.1");
+        s.setUserAgentString(s.getUserAgentString() + " TavernLauncherMobile/3.2.0");
 
         webView.setWebChromeClient(new WebChromeClient() {
             @Override

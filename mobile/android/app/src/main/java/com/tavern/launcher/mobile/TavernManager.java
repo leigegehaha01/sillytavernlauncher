@@ -1,5 +1,6 @@
 package com.tavern.launcher.mobile;
 
+import android.app.ActivityManager;
 import android.content.Context;
 import android.content.res.AssetManager;
 import android.net.Uri;
@@ -180,7 +181,7 @@ public final class TavernManager {
         JSONObject res = new JSONObject();
         try {
             if (filesDir == null) throw new IllegalStateException("尚未初始化");
-            if (ready || starting || extracting) throw new IllegalStateException("SillyTavern 正在运行或启动中，请先退出应用后再切换版本");
+            if (isStBusy()) throw new IllegalStateException("SillyTavern 正在运行或启动中，请先点击「关闭 SillyTavern」后再切换版本");
             if (id == null || id.trim().isEmpty()) throw new IllegalArgumentException("缺少版本号");
             id = id.trim();
             if (!id.equals(BUILTIN_VERSION)) {
@@ -203,7 +204,7 @@ public final class TavernManager {
         JSONObject res = new JSONObject();
         try {
             if (filesDir == null) throw new IllegalStateException("尚未初始化");
-            if (ready || starting || extracting) throw new IllegalStateException("SillyTavern 正在运行或启动中，请先退出应用后再删除版本");
+            if (isStBusy()) throw new IllegalStateException("SillyTavern 正在运行或启动中，请先点击「关闭 SillyTavern」后再删除版本");
             if (id == null || id.isEmpty()) throw new IllegalArgumentException("缺少版本号");
             if (BUILTIN_VERSION.equals(id)) throw new IllegalArgumentException("内置版本不能删除");
             if (!isValidVersionId(id)) throw new IllegalArgumentException("版本号不合法");
@@ -245,42 +246,62 @@ public final class TavernManager {
 
     /** 导入包含完整 SillyTavern（含 node_modules）的本地 ZIP 版本 */
     public static JSONObject installVersionZip(Context ctx, Uri uri) {
+        try {
+            if (ctx == null || uri == null) throw new IllegalArgumentException("未选择文件");
+            try (InputStream raw = ctx.getContentResolver().openInputStream(uri)) {
+                if (raw == null) throw new IOException("无法读取所选文件");
+                return installVersionFromStream(raw);
+            }
+        } catch (Throwable t) {
+            JSONObject res = new JSONObject();
+            try { res.put("ok", false); res.put("error", t.getMessage() == null ? t.toString() : t.getMessage()); } catch (Exception ignored) {}
+            return res;
+        }
+    }
+
+    /** 从 ZIP 输入流安装一个完整 SillyTavern 版本（包含 node_modules） */
+    private static JSONObject installVersionFromStream(InputStream raw) {
         JSONObject res = new JSONObject();
         File tmp = new File(filesDir, "st_versions_import_tmp");
         try {
-            if (ctx == null || uri == null) throw new IllegalArgumentException("未选择文件");
             deleteRecursive(tmp);
             if (!tmp.mkdirs()) throw new IOException("无法创建临时目录");
-            try (InputStream raw = ctx.getContentResolver().openInputStream(uri)) {
-                if (raw == null) throw new IOException("无法读取所选文件");
-                ZipInputStream zis = new ZipInputStream(raw);
-                byte[] buffer = new byte[64 * 1024];
-                String tmpPath = tmp.getCanonicalPath();
-                ZipEntry entry;
-                int entries = 0;
-                while ((entry = zis.getNextEntry()) != null) {
-                    String name = entry.getName();
-                    if (name == null || name.isEmpty() || name.startsWith("__MACOSX/") || name.contains("../") || name.startsWith("/")) {
-                        zis.closeEntry(); continue;
+            ZipInputStream zis = new ZipInputStream(raw);
+            byte[] buffer = new byte[64 * 1024];
+            String tmpPath = tmp.getCanonicalPath();
+            ZipEntry entry;
+            int entries = 0;
+            long written = 0;
+            long lastProgress = 0;
+            while ((entry = zis.getNextEntry()) != null) {
+                String name = entry.getName();
+                if (name == null || name.isEmpty() || name.startsWith("__MACOSX/") || name.contains("../") || name.startsWith("/")) {
+                    zis.closeEntry(); continue;
+                }
+                File out = new File(tmp, name);
+                String outPath = out.getCanonicalPath();
+                if (!outPath.equals(tmpPath) && !outPath.startsWith(tmpPath + File.separator)) {
+                    zis.closeEntry(); continue;
+                }
+                if (entry.isDirectory()) {
+                    if (!out.exists()) out.mkdirs();
+                } else {
+                    File parent = out.getParentFile();
+                    if (parent != null && !parent.exists()) parent.mkdirs();
+                    try (FileOutputStream fos = new FileOutputStream(out)) {
+                        int n;
+                        while ((n = zis.read(buffer)) > 0) { fos.write(buffer, 0, n); written += n; }
                     }
-                    File out = new File(tmp, name);
-                    String outPath = out.getCanonicalPath();
-                    if (!outPath.equals(tmpPath) && !outPath.startsWith(tmpPath + File.separator)) {
-                        zis.closeEntry(); continue;
-                    }
-                    if (entry.isDirectory()) {
-                        if (!out.exists()) out.mkdirs();
-                    } else {
-                        File parent = out.getParentFile();
-                        if (parent != null && !parent.exists()) parent.mkdirs();
-                        try (FileOutputStream fos = new FileOutputStream(out)) {
-                            int n;
-                            while ((n = zis.read(buffer)) > 0) fos.write(buffer, 0, n);
-                        }
-                    }
-                    zis.closeEntry();
-                    entries++;
-                    if (entries > 300000) throw new IOException("ZIP 文件条目过多");
+                }
+                zis.closeEntry();
+                entries++;
+                if (entries > 300000) throw new IOException("ZIP 文件条目过多");
+                long now = System.currentTimeMillis();
+                if (now - lastProgress > 500) {
+                    lastProgress = now;
+                    onlineDlPhase = "extracting";
+                    onlineDlDownloaded = written;
+                    onlineDlTotal = 0;
                 }
             }
             File root = findExtractedStRoot(tmp);
@@ -321,6 +342,253 @@ public final class TavernManager {
         return res;
     }
 
+    // ───────────────────────── 在线拉取 SillyTavern 历史版本 ─────────────────────────
+    public static final String ST_VERSIONS_MANIFEST = "https://raw.githubusercontent.com/leigegehaha01/sillytavernlauncher/main/mobile/st-versions.json";
+    private static volatile String onlineDlVersion = "";
+    private static volatile String onlineDlPhase = "";
+    private static volatile long onlineDlDownloaded = 0;
+    private static volatile long onlineDlTotal = 0;
+    private static volatile String onlineDlError = "";
+
+    private static final String[] PATCH_FILES_INSTALLED = new String[]{};
+
+    public static JSONObject getOnlineDownloadProgress() {
+        JSONObject o = new JSONObject();
+        try {
+            o.put("ok", true);
+            o.put("version", onlineDlVersion);
+            o.put("phase", onlineDlPhase);
+            o.put("downloaded", onlineDlDownloaded);
+            o.put("total", onlineDlTotal);
+            o.put("error", onlineDlError);
+        } catch (Exception ignored) {}
+        return o;
+    }
+
+    private static String readUrlText(String urlStr, int timeoutSec) throws IOException {
+        HttpURLConnection conn = null;
+        try {
+            String current = urlStr;
+            for (int i = 0; i < 6; i++) {
+                URL url = new URL(current);
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setInstanceFollowRedirects(false);
+                conn.setConnectTimeout(timeoutSec * 1000);
+                conn.setReadTimeout(timeoutSec * 1000);
+                conn.setRequestProperty("User-Agent", "TavernLauncherMobile/3.2.0");
+                conn.setRequestProperty("Accept", "application/json, */*");
+                int code = conn.getResponseCode();
+                if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+                    String loc = conn.getHeaderField("Location");
+                    conn.disconnect(); conn = null;
+                    if (loc == null || loc.isEmpty()) throw new IOException("重定向地址为空");
+                    current = new URL(new URL(current), loc).toString();
+                    continue;
+                }
+                if (code < 200 || code >= 300) throw new IOException("HTTP " + code);
+                try (InputStream in = conn.getInputStream(); ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
+                    byte[] buf = new byte[8192]; int n;
+                    while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+                    return new String(bos.toByteArray(), StandardCharsets.UTF_8);
+                }
+            }
+            throw new IOException("重定向次数过多");
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    public static JSONObject listOnlineVersions() {
+        JSONObject res = new JSONObject();
+        try {
+            if (filesDir == null) throw new IllegalStateException("尚未初始化");
+            String txt = null;
+            String err = "";
+            try {
+                txt = readUrlText(ST_VERSIONS_MANIFEST, 15);
+            } catch (Exception e) {
+                err = e.getMessage() == null ? e.toString() : e.getMessage();
+            }
+            JSONObject manifest = null;
+            if (txt != null && !txt.trim().isEmpty()) {
+                try { manifest = new JSONObject(txt); } catch (Exception ignored) {}
+            }
+            if (manifest == null) manifest = fallbackVersionsManifest();
+            JSONArray list = manifest.optJSONArray("versions");
+            JSONArray out = new JSONArray();
+            String active = getActiveVersion();
+            if (list != null) {
+                for (int i = 0; i < list.length(); i++) {
+                    JSONObject it = list.optJSONObject(i);
+                    if (it == null) continue;
+                    JSONObject o = new JSONObject(it.toString());
+                    String ver = sanitizeVersionId(o.optString("version", ""));
+                    boolean builtin = o.optBoolean("builtin", false) || BUILTIN_VERSION.equals(ver);
+                    File dir = getStDirForVersion(ver);
+                    boolean installed = builtin || isDirVersionValid(dir);
+                    o.put("version", ver);
+                    o.put("id", ver);
+                    o.put("builtin", builtin);
+                    o.put("installed", installed);
+                    o.put("runnable", builtin || isDirVersionRunnable(dir));
+                    o.put("active", ver.equals(active));
+                    out.put(o);
+                }
+            }
+            res.put("ok", true);
+            res.put("versions", out);
+            res.put("fromNetwork", err.isEmpty());
+            if (!err.isEmpty()) res.put("warning", "在线列表获取失败，已显示内置版本列表: " + err);
+        } catch (Throwable t) {
+            try { res.put("ok", false); res.put("error", t.getMessage() == null ? t.toString() : t.getMessage()); } catch (Exception ignored) {}
+        }
+        return res;
+    }
+
+    private static JSONObject fallbackVersionsManifest() {
+        try {
+            JSONArray arr = new JSONArray();
+            arr.put(new JSONObject().put("version", "1.19.1").put("builtin", true).put("date", "2026-11-19").put("notes", "内置版本（随 App 提供，无需下载）"));
+            arr.put(new JSONObject().put("version", "1.19.0").put("date", "2026-09-14").put("notes", "SillyTavern 1.19.0 历史版本（手机适配包）").put("size", 136464086).put("sha256", "aa7be9c85087a6734e75eb1d8bd66a4d7e67add3ea92f75157060a6d747bcb49").put("url", "https://github.com/leigegehaha01/sillytavernlauncher/releases/download/st-versions/SillyTavern-1.19.0-mobile.zip"));
+            arr.put(new JSONObject().put("version", "1.18.0").put("date", "2026-05-03").put("notes", "SillyTavern 1.18.0 历史版本（手机适配包）").put("size", 136413536).put("sha256", "ebf05a8c46b55e2399366a453315aa076b9b71dc4eb357fff4e53c83aac5ba18").put("url", "https://github.com/leigegehaha01/sillytavernlauncher/releases/download/st-versions/SillyTavern-1.18.0-mobile.zip"));
+            arr.put(new JSONObject().put("version", "1.17.0").put("date", "2026-03-28").put("notes", "SillyTavern 1.17.0 历史版本（手机适配包）").put("size", 136384480).put("sha256", "18b51cbbf3e37e601eb00d5dcc9d25235ec219a96babf2428b258861b9137309").put("url", "https://github.com/leigegehaha01/sillytavernlauncher/releases/download/st-versions/SillyTavern-1.17.0-mobile.zip"));
+            return new JSONObject().put("versions", arr);
+        } catch (Exception e) {
+            return new JSONObject();
+        }
+    }
+
+    private static String sha256File(File f) throws Exception {
+        java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+        try (InputStream in = new FileInputStream(f)) {
+            byte[] buf = new byte[64 * 1024]; int n;
+            while ((n = in.read(buf)) > 0) md.update(buf, 0, n);
+        }
+        StringBuilder sb = new StringBuilder();
+        for (byte b : md.digest()) sb.append(String.format(Locale.US, "%02x", b));
+        return sb.toString();
+    }
+
+    private static List<String> githubDownloadCandidates(String url) {
+        List<String> list = new ArrayList<>();
+        if (url == null || url.trim().isEmpty()) return list;
+        String u = url.trim();
+        // GitHub Release 直连在国内网络经常只有几十 KB/s，优先走镜像加速，失败再回退直连
+        if (u.startsWith("https://github.com/")) {
+            list.add("https://gh-proxy.com/" + u);
+            list.add("https://ghproxy.net/" + u);
+        }
+        list.add(u);
+        return list;
+    }
+
+    public static JSONObject downloadOnlineVersion(JSONObject p) {
+        JSONObject res = new JSONObject();
+        String version = sanitizeVersionId(p.optString("version", ""));
+        String urlStr = p.optString("url", "");
+        String expectSha = p.optString("sha256", "").toLowerCase(Locale.US);
+        File tmpZip = new File(filesDir, "st_online_download.zip");
+        onlineDlVersion = version;
+        onlineDlPhase = "downloading";
+        onlineDlDownloaded = 0;
+        onlineDlTotal = p.optLong("size", 0);
+        onlineDlError = "";
+        try {
+            if (version.isEmpty() || urlStr.isEmpty()) throw new IllegalArgumentException("缺少版本号或下载地址");
+            if (BUILTIN_VERSION.equals(version)) throw new IOException("该版本为内置版本，无需下载");
+            if (getStDirForVersion(version).exists()) throw new IOException("版本 " + version + " 已安装，可直接在已安装版本列表中切换");
+            if (filesDir == null) throw new IllegalStateException("尚未初始化");
+            deleteRecursive(tmpZip);
+            Exception lastErr = null;
+            boolean got = false;
+            for (String candidate : githubDownloadCandidates(urlStr)) {
+                if (got) break;
+                HttpURLConnection conn = null;
+                String current = candidate;
+                try {
+                    for (int redirect = 0; redirect < 6; redirect++) {
+                        URL url = new URL(current);
+                        conn = (HttpURLConnection) url.openConnection();
+                        conn.setInstanceFollowRedirects(false);
+                        conn.setConnectTimeout(20000);
+                        conn.setReadTimeout(60000);
+                        conn.setRequestProperty("User-Agent", "TavernLauncherMobile/3.2.0");
+                        conn.setRequestProperty("Accept", "application/zip, application/octet-stream, */*");
+                        int code = conn.getResponseCode();
+                        if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+                            String loc = conn.getHeaderField("Location");
+                            conn.disconnect(); conn = null;
+                            if (loc == null || loc.isEmpty()) throw new IOException("下载重定向地址为空");
+                            current = new URL(new URL(current), loc).toString();
+                            // 如果代理重定向回到 github.com/release-assets 且直连失败，下一轮候选会兜底
+                            continue;
+                        }
+                        if (code < 200 || code >= 300) throw new IOException("下载失败 HTTP " + code);
+                        long total = conn.getContentLengthLong();
+                        if (total <= 0) total = p.optLong("size", 0);
+                        onlineDlTotal = total;
+                        try (InputStream in = conn.getInputStream(); FileOutputStream fos = new FileOutputStream(tmpZip)) {
+                            byte[] buf = new byte[64 * 1024]; int n; long sum = 0; long last = 0;
+                            while ((n = in.read(buf)) > 0) {
+                                fos.write(buf, 0, n);
+                                sum += n;
+                                onlineDlDownloaded = sum;
+                                long now = System.currentTimeMillis();
+                                if (now - last > 300) { last = now; onlineDlPhase = "downloading"; }
+                            }
+                            fos.getFD().sync();
+                        }
+                        if (tmpZip.length() < 1024 * 100) throw new IOException("下载文件不完整");
+                        got = true;
+                        conn.disconnect(); conn = null;
+                        break;
+                    }
+                    if (conn != null) { try { conn.disconnect(); } catch (Exception ignored) {} conn = null; }
+                    if (!got) throw new IOException("重定向次数过多");
+                } catch (Exception e) {
+                    lastErr = e;
+                    if (conn != null) { try { conn.disconnect(); } catch (Exception ignored) {} }
+                    //noinspection ResultOfMethodCallIgnored
+                    if (tmpZip.exists()) tmpZip.delete();
+                    onlineDlDownloaded = 0;
+                }
+            }
+            if (!got) throw new IOException(lastErr == null ? "下载失败" : (lastErr.getMessage() == null ? lastErr.toString() : lastErr.getMessage()));
+            if (!tmpZip.isFile() || tmpZip.length() < 1024 * 100) throw new IOException("下载文件异常或不完整");
+            onlineDlPhase = "verifying";
+            if (!expectSha.isEmpty()) {
+                String actual = sha256File(tmpZip);
+                if (!actual.equalsIgnoreCase(expectSha)) {
+                    throw new IOException("下载文件校验失败（SHA256 不匹配），请重试");
+                }
+            }
+            onlineDlPhase = "extracting";
+            onlineDlDownloaded = tmpZip.length();
+            JSONObject inst;
+            try (InputStream in = new FileInputStream(tmpZip)) {
+                inst = installVersionFromStream(in);
+            }
+            deleteRecursive(tmpZip);
+            if (inst == null || !inst.optBoolean("ok", false)) {
+                throw new IOException(inst == null ? "解压安装版本失败" : inst.optString("error", "解压安装版本失败"));
+            }
+            inst.put("version", version);
+            inst.put("id", inst.optString("id", version));
+            onlineDlPhase = "done";
+            onlineDlError = "";
+            return inst;
+        } catch (Throwable t) {
+            deleteRecursive(tmpZip);
+            onlineDlPhase = "error";
+            onlineDlError = t.getMessage() == null ? t.toString() : t.getMessage();
+            try {
+                res.put("ok", false);
+                res.put("error", onlineDlError);
+            } catch (Exception ignored) {}
+            return res;
+        }
+    }
+
     public static File getDataDir() {
         return new File(filesDir, "st_data");
     }
@@ -339,8 +607,11 @@ public final class TavernManager {
         return "http://127.0.0.1:" + PORT + "/";
     }
 
-    public static JSONObject getStatus() {
-        JSONObject root = new JSONObject();
+    private static File statusFile() {
+        return new File(filesDir, "st_status.json");
+    }
+
+    private static JSONObject buildStatusState() {
         JSONObject s = new JSONObject();
         try {
             s.put("platform", "android");
@@ -355,16 +626,161 @@ public final class TavernManager {
             s.put("port", PORT);
             s.put("activeVersion", getActiveVersion());
             s.put("dataDir", filesDir == null ? "" : getDataDir().getAbsolutePath());
-            s.put("logTail", readLogTail(3500));
-        } catch (Exception e) {
-            // ignore
+            s.put("pid", android.os.Process.myPid());
+            s.put("updatedAt", System.currentTimeMillis());
+        } catch (Exception ignored) {}
+        return s;
+    }
+
+    private static void writeStatusFile(JSONObject s) {
+        if (filesDir == null || s == null) return;
+        try {
+            File target = statusFile();
+            File tmp = new File(filesDir, "st_status.json.tmp." + android.os.Process.myPid());
+            try (FileOutputStream fos = new FileOutputStream(tmp)) {
+                fos.write(s.toString().getBytes(StandardCharsets.UTF_8));
+                fos.getFD().sync();
+            }
+            //noinspection ResultOfMethodCallIgnored
+            if (target.exists()) target.delete();
+            if (!tmp.renameTo(target)) {
+                try (FileOutputStream fos = new FileOutputStream(target)) {
+                    fos.write(s.toString().getBytes(StandardCharsets.UTF_8));
+                }
+                //noinspection ResultOfMethodCallIgnored
+                tmp.delete();
+            }
+        } catch (Exception ignored) {}
+    }
+
+    /** 服务进程写入状态快照，供主进程 UI 读取（TavernService 运行在独立 :tavern 进程） */
+    public static void persistStatus() {
+        writeStatusFile(buildStatusState());
+    }
+
+    public static void markStartPending() {
+        try {
+            JSONObject s = new JSONObject();
+            s.put("platform", "android");
+            s.put("extracting", false);
+            s.put("starting", true);
+            s.put("running", true);
+            s.put("ready", false);
+            s.put("busy", true);
+            s.put("progress", 0);
+            s.put("progressText", "正在启动 SillyTavern…");
+            s.put("error", "");
+            s.put("port", PORT);
+            s.put("activeVersion", getActiveVersion());
+            s.put("dataDir", getDataDir().getAbsolutePath());
+            s.put("pid", android.os.Process.myPid());
+            s.put("updatedAt", System.currentTimeMillis());
+            writeStatusFile(s);
+        } catch (Exception ignored) {}
+    }
+
+    public static void markStopped() {
+        try {
+            JSONObject s = new JSONObject();
+            s.put("platform", "android");
+            s.put("extracting", false);
+            s.put("starting", false);
+            s.put("running", false);
+            s.put("ready", false);
+            s.put("busy", false);
+            s.put("progress", 0);
+            s.put("progressText", "");
+            s.put("error", "");
+            s.put("port", PORT);
+            s.put("activeVersion", getActiveVersion());
+            s.put("dataDir", filesDir == null ? "" : getDataDir().getAbsolutePath());
+            s.put("pid", android.os.Process.myPid());
+            s.put("updatedAt", System.currentTimeMillis());
+            writeStatusFile(s);
+        } catch (Exception ignored) {}
+    }
+
+    public static void markStoppedForService() {
+        synchronized (LOCK) {
+            extracting = false;
+            starting = false;
+            running = false;
+            ready = false;
+            progress = 0;
+            progressText = "";
+            error = null;
         }
+        markStopped();
+    }
+
+    private static boolean isPidAlive(int pid) {
+        try {
+            ActivityManager am = (ActivityManager) appContext.getSystemService(Context.ACTIVITY_SERVICE);
+            if (am == null) return true;
+            List<ActivityManager.RunningAppProcessInfo> ps = am.getRunningAppProcesses();
+            if (ps == null) return true;
+            for (ActivityManager.RunningAppProcessInfo p : ps) {
+                if (p.pid == pid) return true;
+            }
+            return false;
+        } catch (Throwable t) {
+            return true;
+        }
+    }
+
+    private static boolean isStBusy() {
+        if (ready || starting || extracting) return true;
+        try {
+            File f = statusFile();
+            if (f.isFile()) {
+                JSONObject s = new JSONObject(readFile(f));
+                int pid = s.optInt("pid", 0);
+                if (pid > 0 && pid != android.os.Process.myPid() && !isPidAlive(pid)) return false;
+                return s.optBoolean("extracting") || s.optBoolean("starting") || s.optBoolean("ready") || s.optBoolean("running");
+            }
+        } catch (Exception ignored) {}
+        return false;
+    }
+
+    public static JSONObject getStatus() {
+        JSONObject root = new JSONObject();
+        JSONObject s = null;
+        try {
+            File f = statusFile();
+            if (f.isFile()) s = new JSONObject(readFile(f));
+        } catch (Exception ignored) {}
+        if (s == null) s = buildStatusState();
+        try {
+            if (!s.has("platform")) s.put("platform", "android");
+            if (!s.has("port")) s.put("port", PORT);
+            if (!s.has("progressText")) s.put("progressText", "");
+            if (!s.has("error")) s.put("error", "");
+            // 当前版本以磁盘上的 active 文件为准，避免切换版本后状态快照仍是旧版本号
+            s.put("activeVersion", getActiveVersion());
+            if (!s.has("dataDir")) s.put("dataDir", filesDir == null ? "" : getDataDir().getAbsolutePath());
+            s.put("busy", s.optBoolean("extracting") || s.optBoolean("starting"));
+            // 服务进程已不存在（例如被系统回收或用户关闭）→ 修正为未启动
+            int pid = s.optInt("pid", 0);
+            boolean procDead = pid > 0 && pid != android.os.Process.myPid() && !isPidAlive(pid);
+            boolean activeClaim = s.optBoolean("ready") || s.optBoolean("running");
+            if (procDead || (activeClaim && !s.optBoolean("busy") && !httpReady())) {
+                s.put("extracting", false);
+                s.put("starting", false);
+                s.put("running", false);
+                s.put("ready", false);
+                s.put("busy", false);
+                s.put("progress", 0);
+                s.put("progressText", "");
+                s.put("error", "");
+                s.put("pid", 0);
+                writeStatusFile(s);
+            }
+            s.put("logTail", readLogTail(3500));
+        } catch (Exception ignored) {}
         try {
             root.put("ok", true);
             root.put("state", s);
-        } catch (Exception e) {
-            // ignore
-        }
+        } catch (Exception ignored) {}
         return root;
     }
 
@@ -465,6 +881,7 @@ public final class TavernManager {
                     int pct = (int) Math.min(99, Math.max(0, count * 100 / total));
                     progress = pct;
                     progressText = "正在解压 SillyTavern 资源… " + pct + "%";
+                    persistStatus();
                     if (service != null) service.updateNotification("正在解压 SillyTavern 资源 " + pct + "%", "首次启动需要约 1–2 分钟");
                 }
             }
@@ -475,6 +892,7 @@ public final class TavernManager {
         }
         progress = 100;
         progressText = "资源解压完成";
+        persistStatus();
     }
 
     private static void ensureConfig(Context ctx) throws IOException {
@@ -530,10 +948,12 @@ public final class TavernManager {
                     progress = 0;
                     progressText = "正在解压 SillyTavern 资源… 0%";
                     error = null;
+                    persistStatus();
                 }
                 if (service != null) service.updateNotification("正在解压 SillyTavern 资源", "首次启动需要约 1–2 分钟，请保持应用在前台");
                 extractTavern(ctx, service);
                 synchronized (LOCK) { extracting = false; }
+                persistStatus();
             }
             ensureConfig(ctx);
         } catch (Throwable t) {
@@ -544,6 +964,7 @@ public final class TavernManager {
                 running = false;
                 ready = false;
                 error = "准备 SillyTavern 资源失败：" + t.getMessage();
+                persistStatus();
             }
             if (service != null) service.updateNotification("SillyTavern 准备失败", "打开应用查看错误信息");
             return;
@@ -558,6 +979,7 @@ public final class TavernManager {
             progress = 0;
             progressText = "正在启动 SillyTavern（首次需要编译前端，约 20–60 秒）…";
             error = null;
+            persistStatus();
         }
         if (service != null) service.updateNotification("正在启动 SillyTavern…", "首次启动需要编译前端依赖，请稍候");
 
@@ -584,6 +1006,7 @@ public final class TavernManager {
                     if (error == null) {
                         error = "SillyTavern 进程已退出（退出码 " + code + "），请查看日志";
                     }
+                    persistStatus();
                 }
                 if (service != null) service.updateNotification("SillyTavern 已停止", "点击打开酒馆启动器重新启动");
             } catch (Throwable t) {
@@ -593,6 +1016,7 @@ public final class TavernManager {
                     starting = false;
                     ready = false;
                     error = "启动 SillyTavern 失败：" + t.getMessage();
+                    persistStatus();
                 }
                 if (service != null) service.updateNotification("SillyTavern 启动失败", "点击打开应用查看日志");
             }
@@ -609,6 +1033,7 @@ public final class TavernManager {
                     progress = 100;
                     progressText = "SillyTavern 已就绪";
                     error = null;
+                    persistStatus();
                 }
                 if (service != null) service.updateNotification("SillyTavern 正在运行 · 点击打开", getLocalUrl());
                 return;
@@ -626,6 +1051,7 @@ public final class TavernManager {
             if (!ready) {
                 starting = false;
                 if (error == null) error = "启动 SillyTavern 超时（240 秒），请展开日志查看原因";
+                persistStatus();
             }
         }
         if (service != null) service.updateNotification("SillyTavern 启动超时", "点击打开应用查看日志");
