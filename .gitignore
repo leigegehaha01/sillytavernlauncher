@@ -123,3 +123,4 @@ src-tauri/resources/
 __pycache__/
 *.pyc
 /website/stats.json
+__pycache__/
