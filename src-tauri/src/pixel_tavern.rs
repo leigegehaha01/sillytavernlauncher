@@ -1748,7 +1748,7 @@ select option { background: var(--pt-panel-2); color: var(--pt-text); }
     })
 }
 
-fn install_theme(app: &AppHandle) -> Result<(), String> {
+fn install_theme(app: &AppHandle) -> Result<Value, String> {
     let themes_dir = st_data_dir(app).join("default-user").join("themes");
     fs::create_dir_all(&themes_dir).map_err(|e| e.to_string())?;
     let theme = crate::ui_themes::bundled_theme_json(app, "pixel_tavern")
@@ -1757,11 +1757,25 @@ fn install_theme(app: &AppHandle) -> Result<(), String> {
     fs::write(&path, serde_json::to_string_pretty(&theme).map_err(|e| e.to_string())?)
         .map_err(|e| format!("写入主题失败: {}", e))?;
     let _ = fs::remove_file(themes_dir.join("launcher_pixel_tavern.json"));
-    Ok(())
+    Ok(theme)
 }
 
 fn ensure_st_patches(st_root: &Path) -> Vec<String> {
     let mut notes = Vec::new();
+    // ── 0. 国内网络：为 SillyTavern transformers.js 默认启用 hf-mirror（ASR / 向量 / 分类模型下载） ──
+    let transformers_js = st_root.join("src").join("transformers.js");
+    if let Ok(content) = fs::read_to_string(&transformers_js) {
+        if !content.contains("TAVERN_HF_ENDPOINT") {
+            let old = "function configureTransformers() {\n    // Limit the number of threads to 1 to avoid issues on Android\n    env.backends.onnx.wasm.numThreads = 1;";
+            let new = "function configureTransformers() {\n    // Limit the number of threads to 1 to avoid issues on Android\n    env.backends.onnx.wasm.numThreads = 1;\n    // Tavern Launcher: 国内默认使用 HuggingFace 镜像（可用 TAVERN_HF_ENDPOINT 覆盖）\n    const hfEndpoint = process.env.TAVERN_HF_ENDPOINT || 'https://hf-mirror.com/';\n    if (hfEndpoint) env.remoteHost = hfEndpoint.endsWith('/') ? hfEndpoint : hfEndpoint + '/';";
+            if content.contains(&old) {
+                let patched = content.replacen(&old, &new, 1);
+                if fs::write(&transformers_js, patched).is_ok() {
+                    notes.push("已为 SillyTavern 模型下载启用 HuggingFace 镜像".into());
+                }
+            }
+        }
+    }
     // ── 1. 后端生图端点补丁：支持自定义 OpenAI 兼容生图端点（像素酒馆） ──
     let openai_js = st_root.join("src").join("endpoints").join("openai.js");
     if let Ok(content) = fs::read_to_string(&openai_js) {
@@ -1938,10 +1952,9 @@ async fn apply_provider_internal(app: &AppHandle, provider: &ApiProvider, with_m
         }
 
         if cfg.apply_theme {
-            install_theme(app)?;
-            if let Some(pu) = settings.get_mut("power_user").and_then(|v| v.as_object_mut()) {
-                pu.insert("theme".into(), json!("像素酒馆"));
-            }
+            let theme = install_theme(app)?;
+            // ST 1.19 页面加载时只认 power_user 里的主题字段，需把主题 JSON 全量合并进 settings
+            crate::ui_themes::merge_theme_into_settings(&mut settings, &theme);
             notes.push("主题 → 像素酒馆 (Pixel Tavern)".into());
         }
 

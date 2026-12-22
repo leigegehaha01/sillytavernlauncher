@@ -1,44 +1,44 @@
 {
-  "version": "3.2.2",
-  "notes": "v3.2.2 · UI 美化主题中心：桌面端与 Android 新增「UI 美化」页面，内置 12 套酒馆 UI 美化包（像素酒馆、星夜漫游、傍晚、可爱捏、情人节主题、爱莉希雅、白、线条小狗、蒸汽波 梦核、赛博朋克、闪亮冬季、雾霾蓝，共 18 个样式），支持预览与同包多款式切换；全新制作像素酒馆风格 UI 主题并设为默认加载主题（深色像素网格、金色描边、方形气泡与金色按钮）；应用主题时写入 default-user/themes/ 并同步 settings.json 当前主题，重启或刷新 SillyTavern 后生效，所有内置主题一并安装到酒馆主题列表。包含 v3.2.1 的像素酒馆账号登录修复与内置酒馆助手（TavernHelper）扩展默认安装。",
+  "version": "3.2.3",
+  "notes": "v3.2.3 · 修复 UI 美化主题不生效：桌面端与 Android 应用 UI 美化主题后 SillyTavern 界面不变的问题已修复。ST 1.19 启动时只读取 settings.json → power_user 中的色值 / custom_css 等主题字段，现在应用主题时会把主题 JSON 全部字段合并进 power_user，并用 ST 默认 settings 模板补齐旧版最小配置；桌面端启动时按上次选择重新同步，Android 在启动 SillyTavern 前自动同步，像素酒馆登录自动应用像素酒馆主题同样修复。应用主题后刷新或重启 SillyTavern 页面即可生效。",
   "releasedAt": "2026-12-22",
   "websiteUrl": "https://launch.deepseektavern.com/download.html",
-  "releasePage": "https://github.com/leigegehaha01/sillytavernlauncher/releases/tag/v3.2.2",
+  "releasePage": "https://github.com/leigegehaha01/sillytavernlauncher/releases/tag/v3.2.3",
   "platforms": {
     "android": {
       "url": "https://launch.deepseektavern.com/go/android_apk",
-      "githubUrl": "https://github.com/leigegehaha01/sillytavernlauncher/releases/download/v3.2.2/Tavern-Deepseek-3.2.2-android-arm64.apk",
-      "fileName": "Tavern-Deepseek-3.2.2-android-arm64.apk",
-      "size": 155471010,
-      "sha256": "d63166d28daf7942a2e60b9c3d033f22706bdfd61a2e348d961e5aea5efc2b2d"
+      "githubUrl": "https://github.com/leigegehaha01/sillytavernlauncher/releases/download/v3.2.3/Tavern-Deepseek-3.2.3-android-arm64.apk",
+      "fileName": "Tavern-Deepseek-3.2.3-android-arm64.apk",
+      "size": 155471334,
+      "sha256": "1f321cc33a21726f5431f564faa950ec1b0510c34c7161e87c0859688885873e"
     },
     "windows-x64": {
       "url": "https://launch.deepseektavern.com/go/windows_x64",
-      "githubUrl": "https://github.com/leigegehaha01/sillytavernlauncher/releases/download/v3.2.2/Tavern-Deepseek-3.2.2-windows-x64-setup.exe",
-      "fileName": "Tavern-Deepseek-3.2.2-windows-x64-setup.exe",
-      "size": 190753867,
-      "sha256": "9a4b4981cb0aee71c6d8d70d91cb7daaa15a3a8546d4d6f5f24fe895c7d1f2a0"
+      "githubUrl": "https://github.com/leigegehaha01/sillytavernlauncher/releases/download/v3.2.3/Tavern-Deepseek-3.2.3-windows-x64-setup.exe",
+      "fileName": "Tavern-Deepseek-3.2.3-windows-x64-setup.exe",
+      "size": 190749482,
+      "sha256": "94e303ccfb5b62c36be418af1e33b710c6c8374fdd4d3a257c04411e8d88a0e4"
     },
     "windows-arm64": {
       "url": "https://launch.deepseektavern.com/go/windows_arm64",
-      "githubUrl": "https://github.com/leigegehaha01/sillytavernlauncher/releases/download/v3.2.2/Tavern-Deepseek-3.2.2-windows-arm64-setup.exe",
-      "fileName": "Tavern-Deepseek-3.2.2-windows-arm64-setup.exe",
-      "size": 185958397,
-      "sha256": "777b4be3550bfcb5875f7785f4a7d1afe999a0c418ed040f185af43ab6ea2227"
+      "githubUrl": "https://github.com/leigegehaha01/sillytavernlauncher/releases/download/v3.2.3/Tavern-Deepseek-3.2.3-windows-arm64-setup.exe",
+      "fileName": "Tavern-Deepseek-3.2.3-windows-arm64-setup.exe",
+      "size": 185952370,
+      "sha256": "e2200d20b1a81671fb0feb31447454a6703fa0ad333e6f518ff4b9d86662c5c8"
     },
     "macos-arm64": {
       "url": "https://launch.deepseektavern.com/go/macos_arm64",
-      "githubUrl": "https://github.com/leigegehaha01/sillytavernlauncher/releases/download/v3.2.2/Tavern-Deepseek-3.2.2-macos-arm64.dmg",
-      "fileName": "Tavern-Deepseek-3.2.2-macos-arm64.dmg",
-      "size": 282752046,
-      "sha256": "f1d8ec16bbcd4ec5748d000b3ca998957dcb1cade5df46ae3b8af4244188caaa"
+      "githubUrl": "https://github.com/leigegehaha01/sillytavernlauncher/releases/download/v3.2.3/Tavern-Deepseek-3.2.3-macos-arm64.dmg",
+      "fileName": "Tavern-Deepseek-3.2.3-macos-arm64.dmg",
+      "size": 278316567,
+      "sha256": "cfc57470997bcbc0bb5e0e98915bec58689cd24dc336754a03bc579eab7f75cc"
     },
     "macos-x64": {
       "url": "https://launch.deepseektavern.com/go/macos_x64",
-      "githubUrl": "https://github.com/leigegehaha01/sillytavernlauncher/releases/download/v3.2.2/Tavern-Deepseek-3.2.2-macos-x64.dmg",
-      "fileName": "Tavern-Deepseek-3.2.2-macos-x64.dmg",
-      "size": 283122119,
-      "sha256": "ebaee2d7d65d07f3fbf53b18de9e84f4a0b105f8acfc69fc25a337a1f6261dfc"
+      "githubUrl": "https://github.com/leigegehaha01/sillytavernlauncher/releases/download/v3.2.3/Tavern-Deepseek-3.2.3-macos-x64.dmg",
+      "fileName": "Tavern-Deepseek-3.2.3-macos-x64.dmg",
+      "size": 278696082,
+      "sha256": "61ff83122b183ef0389d9167eb44f11d7a420b5d1c2259bb650aa7aff0c4c0e2"
     }
   }
 }

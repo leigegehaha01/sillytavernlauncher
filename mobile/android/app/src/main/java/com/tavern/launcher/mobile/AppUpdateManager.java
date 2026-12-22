@@ -79,7 +79,7 @@ public final class AppUpdateManager {
                 conn.setInstanceFollowRedirects(false);
                 conn.setConnectTimeout(timeoutSec * 1000);
                 conn.setReadTimeout(timeoutSec * 1000);
-                conn.setRequestProperty("User-Agent", "TavernLauncherMobile/3.2.2");
+                conn.setRequestProperty("User-Agent", "TavernLauncherMobile/3.2.3");
                 conn.setRequestProperty("Cache-Control", "no-cache");
                 int code = conn.getResponseCode();
                 if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
@@ -156,7 +156,7 @@ public final class AppUpdateManager {
             conn.setInstanceFollowRedirects(false);
             conn.setConnectTimeout(20000);
             conn.setReadTimeout(60000);
-            conn.setRequestProperty("User-Agent", "TavernLauncherMobile/3.2.2");
+            conn.setRequestProperty("User-Agent", "TavernLauncherMobile/3.2.3");
             conn.setRequestProperty("Accept", "application/vnd.android.package-archive, application/octet-stream, */*");
             int code = conn.getResponseCode();
             if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {

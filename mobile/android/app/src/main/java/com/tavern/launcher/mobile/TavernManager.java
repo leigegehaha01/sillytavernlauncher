@@ -375,7 +375,7 @@ public final class TavernManager {
                 conn.setInstanceFollowRedirects(false);
                 conn.setConnectTimeout(timeoutSec * 1000);
                 conn.setReadTimeout(timeoutSec * 1000);
-                conn.setRequestProperty("User-Agent", "TavernLauncherMobile/3.2.2");
+                conn.setRequestProperty("User-Agent", "TavernLauncherMobile/3.2.3");
                 conn.setRequestProperty("Accept", "application/json, */*");
                 int code = conn.getResponseCode();
                 if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
@@ -512,7 +512,7 @@ public final class TavernManager {
                         conn.setInstanceFollowRedirects(false);
                         conn.setConnectTimeout(20000);
                         conn.setReadTimeout(60000);
-                        conn.setRequestProperty("User-Agent", "TavernLauncherMobile/3.2.2");
+                        conn.setRequestProperty("User-Agent", "TavernLauncherMobile/3.2.3");
                         conn.setRequestProperty("Accept", "application/zip, application/octet-stream, */*");
                         int code = conn.getResponseCode();
                         if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
@@ -956,6 +956,9 @@ public final class TavernManager {
                 persistStatus();
             }
             ensureConfig(ctx);
+            // 启动 SillyTavern 前同步 UI 美化主题（写入主题文件并把全部主题字段合并进 settings.json），
+            // 确保已安装用户/首次启动也能生效
+            try { UiThemeManager.ensureDefault(ctx); } catch (Throwable ignored) {}
         } catch (Throwable t) {
             Log.e(TAG, "prepare failed", t);
             synchronized (LOCK) {

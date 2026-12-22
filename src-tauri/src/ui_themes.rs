@@ -138,6 +138,106 @@ fn find_variant<'a>(manifest: &'a ThemeManifest, variant_id: &str) -> Option<(&'
     None
 }
 
+/// 将主题 JSON 的全部字段（除 name 外）合并进 settings.power_user，并设置 power_user.theme。
+///
+/// SillyTavern 1.19 页面加载时只从 settings.json 的 power_user 读取色值 / 字号 / custom_css 等
+/// 主题字段，并不会根据 `power_user.theme` 去主题目录反查主题文件（只有用户在 ST 界面里
+/// 手动切换主题时才会执行 applyTheme 写回这些字段）。因此启动器必须像 ST 的 applyTheme 一样，
+/// 把主题的每个字段都写入 power_user，否则 ST 仍显示默认样式。
+pub fn merge_theme_into_settings(settings: &mut serde_json::Value, theme: &serde_json::Value) {
+    if !settings.is_object() {
+        *settings = serde_json::json!({});
+    }
+    let obj = settings.as_object_mut().unwrap();
+    let power_user = obj
+        .entry("power_user".to_string())
+        .or_insert_with(|| serde_json::json!({}));
+    if !power_user.is_object() {
+        *power_user = serde_json::json!({});
+    }
+    let pu = power_user.as_object_mut().unwrap();
+    if let Some(theme_obj) = theme.as_object() {
+        for (k, v) in theme_obj {
+            if k == "name" {
+                continue;
+            }
+            pu.insert(k.clone(), v.clone());
+        }
+        if let Some(name) = theme_obj.get("name").and_then(|v| v.as_str()) {
+            if !name.is_empty() {
+                pu.insert("theme".to_string(), serde_json::Value::String(name.to_string()));
+            }
+        }
+    }
+}
+
+/// 定位当前 SillyTavern 的默认 settings.json 模板（首次启动且用户还没有 settings.json 时用作底稿）。
+fn find_st_default_settings(app: &AppHandle) -> Option<serde_json::Value> {
+    let config = crate::config::read_app_config_from_disk(app);
+    let version = config.sillytavern.version;
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if !version.path.is_empty() {
+        candidates.push(PathBuf::from(&version.path).join("default/content/settings.json"));
+    }
+    if let Some(base) = crate::utils::get_config_path(app).parent() {
+        if !version.version.is_empty() {
+            candidates.push(
+                base.join("sillytavern")
+                    .join(&version.version)
+                    .join("default/content/settings.json"),
+            );
+            candidates.push(
+                base.join(format!("sillytavern-{}", version.version))
+                    .join("default/content/settings.json"),
+            );
+        }
+    }
+    if let Ok(res) = app.path().resource_dir() {
+        if !version.version.is_empty() {
+            candidates.push(
+                res.join(format!("sillytavern-{}", version.version))
+                    .join("default/content/settings.json"),
+            );
+        }
+    }
+    let mut cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    if cwd.ends_with("src-tauri") {
+        cwd.pop();
+    }
+    if !version.version.is_empty() {
+        candidates.push(
+            cwd.join("src-tauri/resources")
+                .join(format!("sillytavern-{}", version.version))
+                .join("default/content/settings.json"),
+        );
+    }
+    for path in candidates {
+        if let Ok(text) = fs::read_to_string(&path) {
+            if let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) {
+                if v.is_object() {
+                    return Some(v);
+                }
+            }
+        }
+    }
+    None
+}
+
+fn write_text_atomic(path: &Path, text: &str) -> std::io::Result<()> {
+    let tmp = PathBuf::from(format!("{}.launcher.tmp", path.display()));
+    fs::write(&tmp, text)?;
+    if fs::rename(&tmp, path).is_err() {
+        // Windows 上目标文件存在时 rename 可能失败，退回直接写入
+        let _ = fs::remove_file(path);
+        if let Err(e) = fs::rename(&tmp, path) {
+            let _ = fs::remove_file(&tmp);
+            fs::write(path, text)?;
+            let _ = e;
+        }
+    }
+    Ok(())
+}
+
 fn b64(input: &[u8]) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity((input.len() + 2) / 3 * 4);
@@ -167,11 +267,15 @@ fn apply_variant_inner(app: &AppHandle, manifest: &ThemeManifest, variant_id: &s
     fs::create_dir_all(&themes_dir).map_err(|e| format!("创建主题目录失败: {e}"))?;
 
     // 安装全部内置主题（小文件，便于在 SillyTavern 主题列表里自由切换）
+    let mut selected_theme: Option<serde_json::Value> = None;
     for p in &manifest.packs {
         for v in &p.variants {
             let src = root.join(&v.theme_file);
             let content = fs::read_to_string(&src)
                 .map_err(|e| format!("读取主题文件失败 {}: {e}", v.theme_file))?;
+            if v.id == variant_id {
+                selected_theme = serde_json::from_str(&content).ok();
+            }
             let file_name = if v.id == "pixel_tavern" {
                 "像素酒馆.json".to_string()
             } else {
@@ -184,37 +288,51 @@ fn apply_variant_inner(app: &AppHandle, manifest: &ThemeManifest, variant_id: &s
             }
         }
     }
+    let theme_value = selected_theme.ok_or_else(|| format!("解析主题文件失败: {}", variant.theme_file))?;
+    let selected_name = theme_value
+        .get("name")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_string())
+        .unwrap_or_else(|| variant.theme_name.clone());
 
-    // 更新 settings.json 中当前主题
+    // 更新 settings.json 中当前主题：同步写入主题的全部字段（色值 / custom_css / 布局等）
     let settings_path = user_dir.join("settings.json");
     let mut settings: serde_json::Value = if settings_path.exists() {
         let text = fs::read_to_string(&settings_path).map_err(|e| format!("读取 settings.json 失败: {e}"))?;
         serde_json::from_str(&text).unwrap_or_else(|_| serde_json::json!({}))
     } else {
-        serde_json::json!({})
+        find_st_default_settings(app).unwrap_or_else(|| serde_json::json!({}))
     };
     if !settings.is_object() {
         settings = serde_json::json!({});
     }
-    let obj = settings.as_object_mut().unwrap();
-    let power_user = obj
-        .entry("power_user".to_string())
-        .or_insert_with(|| serde_json::json!({}));
-    if !power_user.is_object() {
-        *power_user = serde_json::json!({});
+    // 旧版本启动器可能只写入了 power_user 的最小 settings.json，用 ST 默认模板补齐其余配置
+    let minimal = settings
+        .as_object()
+        .map(|o| o.keys().all(|k| k == "power_user"))
+        .unwrap_or(true);
+    if minimal {
+        if let Some(template) = find_st_default_settings(app) {
+            if let (Some(tpl), Some(obj)) = (template.as_object(), settings.as_object_mut()) {
+                for (k, v) in tpl {
+                    if k != "power_user" && !obj.contains_key(k) {
+                        obj.insert(k.clone(), v.clone());
+                    }
+                }
+            }
+        }
     }
-    power_user
-        .as_object_mut()
-        .unwrap()
-        .insert("theme".to_string(), serde_json::Value::String(variant.theme_name.clone()));
+    merge_theme_into_settings(&mut settings, &theme_value);
     let settings_text = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
-    fs::write(&settings_path, settings_text).map_err(|e| format!("写入 settings.json 失败: {e}"))?;
+    write_text_atomic(&settings_path, &settings_text)
+        .map_err(|e| format!("写入 settings.json 失败: {e}"))?;
 
     // 记录启动器选择
     let state = UiThemeState {
         variant_id: variant.id.clone(),
         pack_id: pack.id.clone(),
-        theme_name: variant.theme_name.clone(),
+        theme_name: selected_name.clone(),
     };
     let state_path = ui_state_path(app);
     if let Some(parent) = state_path.parent() {
@@ -228,7 +346,7 @@ fn apply_variant_inner(app: &AppHandle, manifest: &ThemeManifest, variant_id: &s
         ok: true,
         active_variant: variant.id.clone(),
         active_pack: pack.id.clone(),
-        theme_name: variant.theme_name.clone(),
+        theme_name: selected_name,
         message: format!("已应用「{} · {}」，重启或刷新 SillyTavern 后生效", pack.name, variant.label),
     })
 }
@@ -300,4 +418,59 @@ pub fn ui_themes_list(app: AppHandle) -> Result<ThemeListResult, String> {
 pub fn ui_theme_apply(app: AppHandle, variant_id: String) -> Result<ThemeApplyResult, String> {
     let manifest = read_manifest(&app)?;
     apply_variant_inner(&app, &manifest, &variant_id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    fn themes_dir() -> PathBuf {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources/ui-themes")
+    }
+
+    #[test]
+    fn merge_theme_writes_all_power_user_fields() {
+        let theme: serde_json::Value = serde_json::from_str(
+            &fs::read_to_string(themes_dir().join("themes/pixel_tavern.json")).unwrap(),
+        )
+        .unwrap();
+        let mut settings = serde_json::json!({
+            "firstRun": false,
+            "power_user": { "auto_connect": true, "theme": "Default (Dark) 1.7.1" }
+        });
+        merge_theme_into_settings(&mut settings, &theme);
+        assert_eq!(settings["firstRun"], serde_json::json!(false));
+        let pu = settings["power_user"].as_object().unwrap();
+        assert_eq!(pu.get("auto_connect"), Some(&serde_json::json!(true)));
+        assert_eq!(pu.get("theme"), Some(&serde_json::json!("像素酒馆")));
+        for (k, v) in theme.as_object().unwrap() {
+            if k == "name" {
+                continue;
+            }
+            assert_eq!(pu.get(k), Some(v), "theme field not merged: {k}");
+        }
+        assert!(!pu["custom_css"].as_str().unwrap().is_empty());
+        assert!(!pu.contains_key("name"));
+    }
+
+    #[test]
+    fn every_bundled_theme_has_matching_name() {
+        let manifest: ThemeManifest =
+            serde_json::from_str(&fs::read_to_string(themes_dir().join("manifest.json")).unwrap())
+                .unwrap();
+        for pack in &manifest.packs {
+            for v in &pack.variants {
+                let theme: serde_json::Value =
+                    serde_json::from_str(&fs::read_to_string(themes_dir().join(&v.theme_file)).unwrap())
+                        .unwrap();
+                assert_eq!(
+                    theme.get("name").and_then(|n| n.as_str()),
+                    Some(v.theme_name.as_str()),
+                    "theme name mismatch for {}",
+                    v.id
+                );
+            }
+        }
+    }
 }

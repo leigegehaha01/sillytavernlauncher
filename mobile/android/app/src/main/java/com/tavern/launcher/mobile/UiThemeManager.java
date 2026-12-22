@@ -52,9 +52,51 @@ final class UiThemeManager {
     private static void writeFile(File file, String text) throws IOException {
         File parent = file.getParentFile();
         if (parent != null && !parent.exists()) parent.mkdirs();
+        File tmp = new File(parent, file.getName() + ".ui-theme.tmp");
+        try (OutputStreamWriter w = new OutputStreamWriter(new FileOutputStream(tmp), StandardCharsets.UTF_8)) {
+            w.write(text);
+        }
+        if (tmp.renameTo(file)) return;
+        // 某些文件系统不允许 rename 覆盖已存在文件，退化为删除后重命名，最后兜底直接写入
+        if (file.exists()) {
+            //noinspection ResultOfMethodCallIgnored
+            file.delete();
+        }
+        if (tmp.renameTo(file)) return;
         try (OutputStreamWriter w = new OutputStreamWriter(new FileOutputStream(file), StandardCharsets.UTF_8)) {
             w.write(text);
         }
+        //noinspection ResultOfMethodCallIgnored
+        tmp.delete();
+    }
+
+    /** 旧版启动器可能只写入了 power_user 的最小 settings.json，用 ST 默认模板补齐其余配置。 */
+    private static void seedDefaultsIfMinimal(JSONObject settings) {
+        try {
+            boolean minimal;
+            if (settings.length() == 0) {
+                minimal = true;
+            } else {
+                minimal = true;
+                java.util.Iterator<String> it = settings.keys();
+                while (it.hasNext()) {
+                    if (!"power_user".equals(it.next())) {
+                        minimal = false;
+                        break;
+                    }
+                }
+            }
+            if (!minimal) return;
+            File template = new File(TavernManager.getStDir(), "default/content/settings.json");
+            if (!template.exists()) return;
+            JSONObject def = new JSONObject(readFile(template));
+            java.util.Iterator<String> it = def.keys();
+            while (it.hasNext()) {
+                String k = it.next();
+                if ("power_user".equals(k) || settings.has(k)) continue;
+                settings.put(k, def.get(k));
+            }
+        } catch (Throwable ignored) {}
     }
 
     private static JSONObject readManifest(Context ctx) throws Exception {
@@ -123,16 +165,24 @@ final class UiThemeManager {
         String themeName = selected.optString("name", variant.optString("themeName", ""));
         if (themeName.isEmpty()) themeName = variant.optString("themeName", "");
 
-        // 更新 settings.json 的当前主题，保留其余设置
+        // 更新 settings.json：与 SillyTavern 前端 applyTheme 保持一致，把主题全部字段写入 power_user。
+        // ST 1.19 页面加载时只读取 power_user 中的色值 / custom_css 等字段，不会根据 theme 名反查主题文件。
         File settingsFile = new File(userDir, "settings.json");
         JSONObject settings = settingsFile.exists() ? new JSONObject(readFile(settingsFile)) : new JSONObject();
+        seedDefaultsIfMinimal(settings);
         JSONObject powerUser = settings.optJSONObject("power_user");
         if (powerUser == null) powerUser = new JSONObject();
+        java.util.Iterator<String> themeKeys = selected.keys();
+        while (themeKeys.hasNext()) {
+            String k = themeKeys.next();
+            if ("name".equals(k)) continue;
+            powerUser.put(k, selected.get(k));
+        }
         powerUser.put("theme", themeName);
         settings.put("power_user", powerUser);
         writeFile(settingsFile, settings.toString(2));
 
-        prefs(ctx).edit().putString(KEY_VARIANT, variantId).apply();
+        prefs(ctx).edit().putString(KEY_VARIANT, variantId).commit();
 
         JSONObject res = new JSONObject();
         res.put("ok", true);
