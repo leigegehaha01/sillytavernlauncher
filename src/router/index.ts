@@ -13,6 +13,7 @@ import PixelTavern from '../views/PixelTavern.vue'
 import Market from '../views/Market.vue'
 import Plugins from '../views/Plugins.vue'
 import Wiki from '../views/Wiki.vue'
+import UiThemes from '../views/UiThemes.vue'
 
 const routes = [
   {
@@ -84,6 +85,11 @@ const routes = [
     path: '/wiki',
     name: 'Wiki',
     component: Wiki,
+  },
+  {
+    path: '/themes',
+    name: 'UiThemes',
+    component: UiThemes,
   },
 ]
 

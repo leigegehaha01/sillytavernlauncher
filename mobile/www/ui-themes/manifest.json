@@ -1,0 +1,198 @@
+{
+  "defaultPack": "pixel",
+  "defaultVariant": "pixel_tavern",
+  "packs": [
+    {
+      "id": "pixel",
+      "name": "像素酒馆",
+      "preview": "previews/pixel.jpg",
+      "variants": [
+        {
+          "id": "pixel_tavern",
+          "label": "经典像素酒馆",
+          "themeName": "像素酒馆",
+          "themeFile": "themes/pixel_tavern.json"
+        }
+      ]
+    },
+    {
+      "id": "xingye",
+      "name": "星夜漫游",
+      "preview": "previews/xingye.jpg",
+      "variants": [
+        {
+          "id": "xingye",
+          "label": "星夜漫游",
+          "themeName": "星夜漫游",
+          "themeFile": "themes/xingye.json"
+        }
+      ]
+    },
+    {
+      "id": "bangwan",
+      "name": "傍晚",
+      "preview": "previews/bangwan.jpg",
+      "variants": [
+        {
+          "id": "bangwan_blue",
+          "label": "Midnight Blue",
+          "themeName": "Pear_Midnight Blue",
+          "themeFile": "themes/bangwan_blue.json"
+        },
+        {
+          "id": "bangwan_purple",
+          "label": "Midnight Purple V2",
+          "themeName": "Pear_Midnight Purple V2",
+          "themeFile": "themes/bangwan_purple.json"
+        }
+      ]
+    },
+    {
+      "id": "keainie",
+      "name": "可爱捏",
+      "preview": "previews/keainie.jpg",
+      "variants": [
+        {
+          "id": "keainie_std",
+          "label": "可爱捏 1.0",
+          "themeName": "可爱捏1.0",
+          "themeFile": "themes/keainie_std.json"
+        },
+        {
+          "id": "keainie_white",
+          "label": "可爱捏 1.0 · 白色气泡",
+          "themeName": "可爱捏1.0（user气泡白色版本）",
+          "themeFile": "themes/keainie_white.json"
+        }
+      ]
+    },
+    {
+      "id": "qingren",
+      "name": "情人节主题",
+      "preview": "previews/qingren.jpg",
+      "variants": [
+        {
+          "id": "qingren_valentine",
+          "label": "Valentine ❤️",
+          "themeName": " Valentine❤️",
+          "themeFile": "themes/qingren_valentine.json"
+        }
+      ]
+    },
+    {
+      "id": "ailixiya",
+      "name": "爱莉希雅",
+      "preview": "previews/ailixiya.jpg",
+      "variants": [
+        {
+          "id": "ailixiya_v11",
+          "label": "爱莉希雅 · 超市 v1.1",
+          "themeName": "爱莉希雅？超市！v.1.1",
+          "themeFile": "themes/ailixiya_v11.json"
+        }
+      ]
+    },
+    {
+      "id": "bai",
+      "name": "白",
+      "preview": "previews/bai.jpg",
+      "variants": [
+        {
+          "id": "bai_ink",
+          "label": "Ink · 墨白",
+          "themeName": "Pear_Ink",
+          "themeFile": "themes/bai_ink.json"
+        },
+        {
+          "id": "bai_morning",
+          "label": "Morning Dew · 晨露",
+          "themeName": "Pear_Morning Dew",
+          "themeFile": "themes/bai_morning.json"
+        }
+      ]
+    },
+    {
+      "id": "xiaogou",
+      "name": "线条小狗",
+      "preview": "previews/xiaogou.jpg",
+      "variants": [
+        {
+          "id": "xiaogou_anim",
+          "label": "动图版",
+          "themeName": "嘎嘎线条小狗（动图版）",
+          "themeFile": "themes/xiaogou_anim.json"
+        },
+        {
+          "id": "xiaogou_simple",
+          "label": "简约版",
+          "themeName": "嘎嘎线条小狗（简约版）",
+          "themeFile": "themes/xiaogou_simple.json"
+        },
+        {
+          "id": "xiaogou_chatbg",
+          "label": "聊天背景版",
+          "themeName": "嘎嘎线条小狗（聊天背景版本）",
+          "themeFile": "themes/xiaogou_chatbg.json"
+        }
+      ]
+    },
+    {
+      "id": "zhengqi",
+      "name": "蒸汽波 梦核",
+      "preview": "previews/zhengqi.jpg",
+      "variants": [
+        {
+          "id": "zhengqi_vapor",
+          "label": "蒸汽波",
+          "themeName": "蒸汽波",
+          "themeFile": "themes/zhengqi_vapor.json"
+        }
+      ]
+    },
+    {
+      "id": "saibo",
+      "name": "赛博朋克",
+      "preview": "previews/saibo.jpg",
+      "variants": [
+        {
+          "id": "saibo_neon",
+          "label": "霓虹夜城 · 移动优化版",
+          "themeName": "霓虹夜城-移动优化版",
+          "themeFile": "themes/saibo_neon.json"
+        }
+      ]
+    },
+    {
+      "id": "shanliang",
+      "name": "闪亮冬季",
+      "preview": "previews/shanliang.jpg",
+      "variants": [
+        {
+          "id": "shanliang_snow",
+          "label": "Crystal Snow",
+          "themeName": "Crystal Snow黑猫出品",
+          "themeFile": "themes/shanliang_snow.json"
+        }
+      ]
+    },
+    {
+      "id": "wumai",
+      "name": "雾霾蓝",
+      "preview": "previews/wumai.jpg",
+      "variants": [
+        {
+          "id": "wumai_std",
+          "label": "冷冷冷",
+          "themeName": "冷冷冷",
+          "themeFile": "themes/wumai_std.json"
+        },
+        {
+          "id": "wumai_chiikawa",
+          "label": "冷冷冷 · Chiikawa",
+          "themeName": "冷冷冷Chiikawa版本",
+          "themeFile": "themes/wumai_chiikawa.json"
+        }
+      ]
+    }
+  ]
+}

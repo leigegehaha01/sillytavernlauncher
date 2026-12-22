@@ -19,6 +19,7 @@ import {
   PhPuzzlePiece,
   PhBookOpen,
   PhSparkle,
+  PhPalette,
 } from '@phosphor-icons/vue'
 import config from '../lib/config'
 import { getCurrentWindow } from '@tauri-apps/api/window'
@@ -183,6 +184,11 @@ const minimize = async () => {
           <router-link to="/plugins" class="nav-link flex flex-col items-center justify-center w-full aspect-square rounded-xl transition-all duration-300 group" active-class="nav-link-active">
             <PhPuzzlePiece :size="24" weight="duotone" class="mb-1.5 group-hover:scale-110 transition-transform" />
             <span class="text-[11px] font-medium text-center leading-tight">常用插件</span>
+          </router-link>
+          <!-- UI 美化 -->
+          <router-link to="/themes" class="nav-link flex flex-col items-center justify-center w-full aspect-square rounded-xl transition-all duration-300 group" active-class="nav-link-active">
+            <PhPalette :size="24" weight="duotone" class="mb-1.5 group-hover:scale-110 transition-transform" style="color: #e5b65b;" />
+            <span class="text-[11px] font-medium text-center leading-tight">UI 美化</span>
           </router-link>
           <!-- 5. 拓展管理 -->
           <router-link to="/extensions" class="nav-link flex flex-col items-center justify-center w-full aspect-square rounded-xl transition-all duration-300 group" active-class="nav-link-active">

@@ -41,7 +41,7 @@
     </div>
     <div class="brand-text">
       <div class="brand-title">酒馆一键启动器</div>
-      <div class="brand-sub">Tavern Launcher · 移动版 <span class="ver">v3.2.0</span></div>
+      <div class="brand-sub">Tavern Launcher · 移动版 <span class="ver">v3.2.2</span></div>
     </div>
     <span class="xmas-pill">🎄 圣诞特别版</span>
     <span class="st-running-pill hidden" id="stRunningPill"><i></i>酒馆已启动</span>
@@ -159,7 +159,7 @@
         <button id="btnCheckAppUpdate" class="btn btn-ghost btn-sm">↻ 检查应用更新</button>
         <button id="btnExit" class="btn btn-danger-ghost">退出应用</button>
       </div>
-      <div class="footer-note">酒馆一键启动器 Tavern Launcher · 移动版 v3.2.0 · 🎄 圣诞特别版</div>
+      <div class="footer-note">酒馆一键启动器 Tavern Launcher · 移动版 v3.2.2 · 🎄 圣诞特别版</div>
     </section>
 
     <!-- ============ Tab 2: 角色卡集市 ============ -->
@@ -441,6 +441,33 @@
       </div>
     </section>
 
+    <!-- ============ Tab: UI 美化 ============ -->
+    <section class="tab-panel" id="tab-themes">
+      <div class="tab-head">
+        <div>
+          <h2>UI 美化</h2>
+          <p>12 套酒馆 UI 美化包，一键切换界面风格；默认加载「像素酒馆」</p>
+        </div>
+        <button id="btnThemesRefresh" class="btn btn-ghost btn-sm">↻</button>
+      </div>
+
+      <div id="iosThemesNotice" class="card hidden">
+        <div class="status-message">UI 美化功能当前仅 Android 版支持，iOS 版将在后续版本适配。</div>
+      </div>
+
+      <div id="themesApp">
+        <div class="card theme-active-card">
+          <div class="theme-active-row">
+            <span class="badge badge-ok">当前主题</span>
+            <strong id="themeActiveName">星夜漫游</strong>
+          </div>
+          <p class="muted small">选择喜欢的 UI 包并点「应用主题」，写入本地 SillyTavern；应用后请重启或刷新 SillyTavern 生效。首次使用默认加载「像素酒馆」。</p>
+        </div>
+        <div id="themeStatus" class="status-message">正在加载 UI 美化包…</div>
+        <div id="themeGrid" class="theme-grid"></div>
+      </div>
+    </section>
+
     <!-- ============ Tab 5: 在线像素酒馆 ============ -->
     <section class="tab-panel" id="tab-online">
       <div class="card online-card">
@@ -485,6 +512,7 @@
     <button class="nav-item active" data-tab="launch"><span class="nav-ico">🍺</span><span>启动</span></button>
     <button class="nav-item" data-tab="market"><span class="nav-ico">🃏</span><span>角色卡集市</span></button>
     <button class="nav-item" data-tab="resources"><span class="nav-ico">📚</span><span>资源</span></button>
+    <button class="nav-item" data-tab="themes"><span class="nav-ico">🎨</span><span>美化</span></button>
     <button class="nav-item" data-tab="api"><span class="nav-ico">🔑</span><span>API</span></button>
     <button class="nav-item" data-tab="versions"><span class="nav-ico">📦</span><span>版本</span></button>
     <button class="nav-item" data-tab="online"><span class="nav-ico">✨</span><span>在线</span></button>

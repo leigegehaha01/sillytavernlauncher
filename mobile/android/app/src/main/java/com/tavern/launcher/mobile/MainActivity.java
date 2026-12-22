@@ -45,6 +45,9 @@ public class MainActivity extends Activity {
         TavernManager.init(this);
         PixelTavernManager.init(this);
         executor.execute(() -> PixelTavernManager.ensureBuiltinExtensions());
+        executor.execute(() -> {
+            try { UiThemeManager.ensureDefault(MainActivity.this); } catch (Throwable ignored) {}
+        });
 
         if (Build.VERSION.SDK_INT >= 33) {
             if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -70,7 +73,7 @@ public class MainActivity extends Activity {
         s.setAllowFileAccessFromFileURLs(true);
         s.setAllowUniversalAccessFromFileURLs(true);
         s.setMediaPlaybackRequiresUserGesture(false);
-        s.setUserAgentString(s.getUserAgentString() + " TavernLauncherMobile/3.2.0");
+        s.setUserAgentString(s.getUserAgentString() + " TavernLauncherMobile/3.2.2");
 
         webView.setWebChromeClient(new WebChromeClient());
         webView.setWebViewClient(new WebViewClient() {
@@ -359,6 +362,10 @@ public class MainActivity extends Activity {
                     return AppUpdateManager.getProgress().toString();
                 case "downloadAppUpdate":
                     return AppUpdateManager.downloadAndInstall(this, payload).toString();
+                case "listUiThemes":
+                    return UiThemeManager.list(this).toString();
+                case "applyUiTheme":
+                    return UiThemeManager.apply(this, payload.optString("variantId", "")).toString();
                 case "pickTavernVersionZip": {
                     mainHandler.post(() -> {
                         try {

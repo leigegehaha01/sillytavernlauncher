@@ -882,3 +882,42 @@ input[type="checkbox"]:focus { outline: none; }
   padding: 0 !important;
   line-height: 15px !important;
 }
+
+
+/* ============ UI 美化 ============ */
+.theme-active-card { padding: 12px 14px; }
+.theme-active-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.theme-active-row strong { color: var(--gold-bright); font-family: Georgia, "Songti SC", serif; font-size: 17px; }
+.theme-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 340px) { .theme-grid { grid-template-columns: 1fr; } }
+.theme-card {
+  background: var(--card);
+  border: 2px solid var(--border);
+  border-radius: 14px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 2px 2px 0 rgba(0,0,0,.45);
+}
+.theme-card.active { border-color: var(--gold); box-shadow: 0 0 0 1px rgba(229,182,91,.25), 2px 2px 0 rgba(0,0,0,.45); }
+.theme-preview-wrap { position: relative; aspect-ratio: 16 / 10; background: #0c100d; overflow: hidden; }
+.theme-preview-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.theme-badges { position: absolute; left: 6px; top: 6px; display: flex; gap: 4px; flex-wrap: wrap; }
+.theme-badge-default { font-size: 9px; font-weight: 700; padding: 2px 6px; border-radius: 5px; background: linear-gradient(180deg, #f6d98a, #e5b65b); color: #14110b; border: 1px solid #ffd986; }
+.theme-badge-active { font-size: 9px; font-weight: 700; padding: 2px 6px; border-radius: 5px; background: rgba(28,51,35,.92); color: #a8d99a; border: 1px solid #74a66d; }
+.theme-card-body { padding: 9px 9px 10px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+.theme-card-name { font-size: 13.5px; font-weight: 700; color: var(--text); line-height: 1.25; }
+.theme-card-sub { font-size: 10px; color: var(--muted); line-height: 1.35; }
+.theme-variant-select {
+  width: 100%;
+  font-size: 11px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  background: #121714;
+  color: var(--text);
+  border: 1px solid #3a4038;
+  font-family: inherit;
+}
+.theme-apply-btn { width: 100%; font-size: 11.5px; min-height: 32px; padding: 5px 6px; margin-top: auto; }
+.theme-apply-btn.current { background: #242a23; color: #8aa27d; border: 2px solid #3a5a3a; }
+.theme-select-hint { font-size: 10px; color: var(--muted); line-height: 1.35; }

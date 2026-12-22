@@ -19,6 +19,7 @@ pub mod tavern_api;
 pub mod deep_tavern;
 pub mod pixel_tavern;
 pub mod app_update;
+pub mod ui_themes;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 顶层 use
@@ -156,6 +157,9 @@ pub fn run() {
             // 初始化日志
             init_logger(&path.join("data"));
             tracing::info!("应用启动");
+
+            // 首次启动默认加载「星夜漫游」UI 美化主题（并同步上次选择）
+            let _ = ui_themes::ensure_default_theme(app.handle());
 
             // 自动配置内置酒馆和 Node.js
             let handle = app.handle().clone();
@@ -312,6 +316,9 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
+            // UI 美化包
+            ui_themes::ui_themes_list,
+            ui_themes::ui_theme_apply,
             // 应用内更新
             app_update::check_app_update,
             app_update::download_and_install_update,

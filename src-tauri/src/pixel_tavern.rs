@@ -1751,10 +1751,12 @@ select option { background: var(--pt-panel-2); color: var(--pt-text); }
 fn install_theme(app: &AppHandle) -> Result<(), String> {
     let themes_dir = st_data_dir(app).join("default-user").join("themes");
     fs::create_dir_all(&themes_dir).map_err(|e| e.to_string())?;
-    let theme = pixel_tavern_theme_json();
+    let theme = crate::ui_themes::bundled_theme_json(app, "pixel_tavern")
+        .unwrap_or_else(pixel_tavern_theme_json);
     let path = themes_dir.join("像素酒馆.json");
     fs::write(&path, serde_json::to_string_pretty(&theme).map_err(|e| e.to_string())?)
         .map_err(|e| format!("写入主题失败: {}", e))?;
+    let _ = fs::remove_file(themes_dir.join("launcher_pixel_tavern.json"));
     Ok(())
 }
 

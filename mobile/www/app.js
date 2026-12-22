@@ -105,7 +105,8 @@
     versions: { activeVersion: '1.19.1', list: [], importing: false, pendingDelete: '', deleteTimer: null, online: [], onlineLoading: false, downloadingId: '', onlineProgress: null, pendingReplace: null },
     update: { checking: false, downloading: false, info: null },
     balancePrompt: null,
-    resources: { subtab: 'my', data: null, plugins: [], loading: false, pluginLoading: false, pendingRemove: '', removeTimer: null, pendingUnimport: null }
+    resources: { subtab: 'my', data: null, plugins: [], loading: false, pluginLoading: false, pendingRemove: '', removeTimer: null, pendingUnimport: null },
+    themes: { packs: [], activeVariant: '', activeName: '', defaultVariant: 'xingye', loading: false, applying: '', selected: {} }
   }
 
   // ───────────────────────── Tabs ─────────────────────────
@@ -125,6 +126,7 @@
     }
     if (tab === 'versions' && state.isAndroidUi) { loadVersions(); loadOnlineVersions(true) }
     if (tab === 'resources' && state.isAndroidUi) loadResources()
+    if (tab === 'themes') loadUiThemes()
     if (tab === 'launch') refreshStatus()
   }
 
@@ -1541,7 +1543,7 @@
       return
     }
     if (!res.hasUpdate) {
-      if (manual) toast('当前已是最新版本 v' + (res.currentVersion || '3.2.0'))
+      if (manual) toast('当前已是最新版本 v' + (res.currentVersion || '3.2.2'))
       return
     }
     try {
@@ -1786,6 +1788,131 @@
     renderMarket()
   }
 
+  // ───────────────────────── UI 美化 ─────────────────────────
+  function normUiThemePreview(p) {
+    if (!p) return ''
+    return p
+  }
+  function findUiThemePackByVariant(vid) {
+    for (const p of state.themes.packs) {
+      if (p.variants && p.variants.some(v => v.id === vid)) return p
+    }
+    return null
+  }
+  function findUiThemeVariantLabel(vid) {
+    const p = findUiThemePackByVariant(vid)
+    if (!p) return ''
+    const v = (p.variants || []).find(x => x.id === vid)
+    return v ? (v.label || v.themeName || '') : ''
+  }
+  function selectedUiVariant(p) {
+    const sel = state.themes.selected[p.id]
+    if (sel && (p.variants || []).some(v => v.id === sel)) return sel
+    const active = (p.variants || []).find(v => v.id === state.themes.activeVariant)
+    return active ? active.id : ((p.variants || [])[0] || {}).id || ''
+  }
+  function renderUiThemes() {
+    const grid = $('themeGrid')
+    const status = $('themeStatus')
+    if (!grid || !status) return
+    const th = state.themes
+    const activeLabel = findUiThemeVariantLabel(th.activeVariant)
+    const packName = (findUiThemePackByVariant(th.activeVariant) || {}).name || ''
+    if ($('themeActiveName')) $('themeActiveName').textContent = packName ? `${packName}${activeLabel && activeLabel !== packName ? ' · ' + activeLabel : ''}` : '星夜漫游'
+    if (th.loading && !th.packs.length) {
+      status.textContent = '正在加载 UI 美化包…'
+      status.classList.remove('hidden')
+      grid.innerHTML = ''
+      return
+    }
+    if (!th.packs.length) {
+      status.textContent = '暂无 UI 美化包'
+      status.classList.remove('hidden')
+      grid.innerHTML = ''
+      return
+    }
+    status.classList.add('hidden')
+    grid.innerHTML = th.packs.map(p => {
+      const active = (p.variants || []).some(v => v.id === th.activeVariant)
+      const sel = selectedUiVariant(p)
+      const def = (p.variants || []).some(v => v.id === th.defaultVariant)
+      const cur = sel === th.activeVariant
+      const applying = th.applying === sel
+      const single = (p.variants || []).length === 1
+      const singleName = single ? ((p.variants[0].label || p.variants[0].themeName || '')) : ''
+      const sub = single ? (p.variants[0].themeName || '') : `${(p.variants || []).length} 个样式可选`
+      return `<div class="theme-card${active ? ' active' : ''}" data-pack="${esc(p.id)}">
+        <div class="theme-preview-wrap">
+          ${p.preview ? `<img src="${esc(p.preview)}" alt="${esc(p.name)}" loading="lazy" />` : ''}
+          <div class="theme-badges">
+            ${def ? '<span class="theme-badge-default">默认</span>' : ''}
+            ${active ? '<span class="theme-badge-active">✓ 当前使用</span>' : ''}
+          </div>
+        </div>
+        <div class="theme-card-body">
+          <div class="theme-card-name">${esc(p.name)}</div>
+          <div class="theme-card-sub">${esc(sub)}</div>
+          ${single
+            ? `<div class="theme-select-hint">${esc(singleName)}</div>`
+            : `<select class="theme-variant-select" data-theme-variant="${esc(p.id)}">${(p.variants || []).map(v => `<option value="${esc(v.id)}"${v.id === sel ? ' selected' : ''}>${esc(v.label || v.themeName || v.id)}</option>`).join('')}</select>`}
+          <button class="btn btn-gold theme-apply-btn${cur ? ' current' : ''}" data-theme-apply="${esc(sel)}" ${cur || applying ? 'disabled' : ''}>${cur ? '✓ 当前使用' : (applying ? '应用中…' : '应用主题')}</button>
+        </div>
+      </div>`
+    }).join('')
+  }
+  async function loadUiThemes(force) {
+    if (!state.isAndroidUi) {
+      $('iosThemesNotice').classList.remove('hidden')
+      $('themesApp').classList.add('hidden')
+      return
+    }
+    $('iosThemesNotice').classList.add('hidden')
+    $('themesApp').classList.remove('hidden')
+    if (state.themes.loading) return
+    state.themes.loading = true
+    if (!state.themes.packs.length) renderUiThemes()
+    const res = await callNative('listUiThemes', {})
+    state.themes.loading = false
+    if (!res || res.ok === false) {
+      const st = $('themeStatus')
+      if (st) { st.classList.remove('hidden'); st.textContent = '加载 UI 美化包失败：' + ((res && res.error) || '未知错误') }
+      renderUiThemes()
+      return
+    }
+    state.themes.packs = res.packs || []
+    state.themes.activeVariant = res.activeVariant || res.defaultVariant || 'xingye'
+    state.themes.defaultVariant = res.defaultVariant || 'xingye'
+    state.themes.activeName = res.activeThemeName || ''
+    for (const p of state.themes.packs) {
+      if (!state.themes.selected[p.id]) {
+        const av = (p.variants || []).find(v => v.id === state.themes.activeVariant)
+        state.themes.selected[p.id] = av ? av.id : (((p.variants || [])[0] || {}).id || '')
+      }
+    }
+    renderUiThemes()
+  }
+  async function applyUiTheme(variantId) {
+    if (!variantId || state.themes.applying) return
+    const pack = findUiThemePackByVariant(variantId)
+    if (pack) state.themes.selected[pack.id] = variantId
+    state.themes.applying = variantId
+    renderUiThemes()
+    const res = await callNative('applyUiTheme', { variantId })
+    state.themes.applying = ''
+    if (!res || res.ok === false) {
+      renderUiThemes()
+      toast('应用主题失败：' + ((res && res.error) || '未知错误'))
+      return
+    }
+    state.themes.activeVariant = res.activeVariant || variantId
+    state.themes.activeName = res.themeName || ''
+    for (const p of state.themes.packs) {
+      if ((p.variants || []).some(v => v.id === state.themes.activeVariant)) state.themes.selected[p.id] = state.themes.activeVariant
+    }
+    renderUiThemes()
+    toast(res.message || '主题已应用，重启或刷新 SillyTavern 后生效')
+  }
+
   // ───────────────────────── Event binding ─────────────────────────
   function bindEvents() {
     // bottom nav + quick cards
@@ -1964,6 +2091,24 @@
       if (!btn) return
       onVersionAction(btn.getAttribute('data-vact'), btn.getAttribute('data-vid'))
     })
+
+    // UI 美化
+    const btnThemesRefresh = $('btnThemesRefresh')
+    if (btnThemesRefresh) btnThemesRefresh.addEventListener('click', () => loadUiThemes(true))
+    const themeGrid = $('themeGrid')
+    if (themeGrid) {
+      themeGrid.addEventListener('change', e => {
+        const sel = e.target.closest('[data-theme-variant]')
+        if (!sel) return
+        state.themes.selected[sel.getAttribute('data-theme-variant')] = sel.value
+        renderUiThemes()
+      })
+      themeGrid.addEventListener('click', e => {
+        const btn = e.target.closest('[data-theme-apply]')
+        if (!btn) return
+        applyUiTheme(btn.getAttribute('data-theme-apply'))
+      })
+    }
 
     // resources & plugins
     $$('#resourceSeg .seg-btn').forEach(b => b.addEventListener('click', () => setResourceSubtab(b.getAttribute('data-rseg'))))

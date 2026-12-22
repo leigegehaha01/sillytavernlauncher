@@ -8,7 +8,7 @@
 
 一键启动 **内置 SillyTavern 1.19.1**，自动配置酒馆专属大模型、TTS、生图与主题皮肤；内置角色卡集市、常用插件一键安装、多 API 供应商管理与版本管理。
 
-[![Version](https://img.shields.io/badge/version-3.2.1-e5b65b?style=for-the-badge)](https://github.com/leigegehaha01/sillytavernlauncher/releases)
+[![Version](https://img.shields.io/badge/version-3.2.2-e5b65b?style=for-the-badge)](https://github.com/leigegehaha01/sillytavernlauncher/releases)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Android%20%7C%20iOS-1e7a46?style=for-the-badge)](#-下载安装)
 [![License](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue?style=for-the-badge)](LICENSE)
 [![Website](https://img.shields.io/badge/官网-launch.deepseektavern.com-c0392b?style=for-the-badge)](https://launch.deepseektavern.com/)
@@ -19,6 +19,8 @@
 
 ![圣诞特别版开屏动画](assets/screenshots/splash.png)
 
+> 🎨 **v3.2.2 · UI 美化主题中心 + 默认像素酒馆主题（2026-12-22）**：桌面端侧边栏新增「UI 美化」、Android 手机端底部导航新增「美化」标签页。内置 **12 套酒馆 UI 美化包**（像素酒馆、星夜漫游、傍晚、可爱捏、情人节主题、爱莉希雅、白、线条小狗、蒸汽波 梦核、赛博朋克、闪亮冬季、雾霾蓝，共 18 个主题样式），附真实预览图，支持同包多款式选择。全新制作 **像素酒馆风格 UI 主题**（深色像素网格背景、金色描边、方形像素边框、金色 / 蓝色聊天气泡、酒馆金色按钮与输入框）并设为 **默认加载主题**；应用主题时写入 `default-user/themes/` 并同步 `settings.json` 当前主题（重启或刷新 SillyTavern 后生效），所有内置主题也会一并安装到酒馆主题列表。
+>
 > 🔧 **v3.2.1 · 像素酒馆登录修复（2026-12-22）**：修复桌面端与 Android 手机端登录像素酒馆账号失败的问题（服务端把登录设备数上限提升到 128）；登录失败时按服务端返回明确提示（设备数量已达上限 / 登录过于频繁 / 用户名或密码错误），不再一律显示「账号或密码错误」；「酒馆账户」登录页提示更新：同一账号密码可登录「酒馆专属大模型网站」查看 token 消耗和模型定价（https://deepseektavern.com ，找回密钥 https://deepseektavern.com/reset）；启动器内置「酒馆助手（TavernHelper）」扩展，首次启动自动安装到 SillyTavern 用户扩展目录（默认安装，已安装则不覆盖）。
 
 > 📱 **v3.2.0 · 手机端优化 + 应用内自动更新（2026-12-17）**：桌面端与 Android 同步升级 3.2.0。Android 手机端优化 UI：底部导航「集市」更名「角色卡集市」、集市筛选紧凑复选框；启动页新增 **「关闭 SillyTavern」按钮**（独立 `:tavern` 服务进程，关闭后主界面存活、再次启动重新初始化）；顶部 Logo 就绪后 **绿色涟漪 + 绿色「酒馆已启动」胶囊**；退出应用移至启动页底部并新增 **「检查应用更新」**；版本页新增 **在线拉取 SillyTavern 历史版本**（内置 1.19.1 + 在线 1.19.0 / 1.18.0 / 1.17.0，拉取后弹窗询问是否替换本地：是→关闭并切换 / 否→保留版本列表稍后切换，各版本可切换启动）。
