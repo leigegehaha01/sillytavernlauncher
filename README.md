@@ -8,7 +8,7 @@
 
 一键启动 **内置 SillyTavern 1.19.1**，自动配置酒馆专属大模型、TTS、生图与主题皮肤；内置角色卡集市、常用插件一键安装、多 API 供应商管理与版本管理。
 
-[![Version](https://img.shields.io/badge/version-3.2.0-e5b65b?style=for-the-badge)](https://github.com/leigegehaha01/sillytavernlauncher/releases)
+[![Version](https://img.shields.io/badge/version-3.2.1-e5b65b?style=for-the-badge)](https://github.com/leigegehaha01/sillytavernlauncher/releases)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Android%20%7C%20iOS-1e7a46?style=for-the-badge)](#-下载安装)
 [![License](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue?style=for-the-badge)](LICENSE)
 [![Website](https://img.shields.io/badge/官网-launch.deepseektavern.com-c0392b?style=for-the-badge)](https://launch.deepseektavern.com/)
@@ -18,6 +18,8 @@
 </div>
 
 ![圣诞特别版开屏动画](assets/screenshots/splash.png)
+
+> 🔧 **v3.2.1 · 像素酒馆登录修复（2026-12-22）**：修复桌面端与 Android 手机端登录像素酒馆账号失败的问题（服务端把登录设备数上限提升到 128）；登录失败时按服务端返回明确提示（设备数量已达上限 / 登录过于频繁 / 用户名或密码错误），不再一律显示「账号或密码错误」；「酒馆账户」登录页提示更新：同一账号密码可登录「酒馆专属大模型网站」查看 token 消耗和模型定价（https://deepseektavern.com ，找回密钥 https://deepseektavern.com/reset）。
 
 > 📱 **v3.2.0 · 手机端优化 + 应用内自动更新（2026-12-17）**：桌面端与 Android 同步升级 3.2.0。Android 手机端优化 UI：底部导航「集市」更名「角色卡集市」、集市筛选紧凑复选框；启动页新增 **「关闭 SillyTavern」按钮**（独立 `:tavern` 服务进程，关闭后主界面存活、再次启动重新初始化）；顶部 Logo 就绪后 **绿色涟漪 + 绿色「酒馆已启动」胶囊**；退出应用移至启动页底部并新增 **「检查应用更新」**；版本页新增 **在线拉取 SillyTavern 历史版本**（内置 1.19.1 + 在线 1.19.0 / 1.18.0 / 1.17.0，拉取后弹窗询问是否替换本地：是→关闭并切换 / 否→保留版本列表稍后切换，各版本可切换启动）。
 >
@@ -64,11 +66,11 @@
 
 | 平台 | 架构 | 文件 | 说明 |
 |---|---|---|---|
-| **Windows** | x64 | `Tavern-Deepseek-3.2.0-windows-x64-setup.exe` | Windows 10/11 常规电脑首选 |
-| **Windows** | ARM64 | `Tavern-Deepseek-3.2.0-windows-arm64-setup.exe` | 骁龙本等 ARM64 Windows |
-| **macOS** | Apple Silicon | `Tavern-Deepseek-3.2.0-macos-arm64.dmg` | M 系列芯片 |
-| **macOS** | Intel | `Tavern-Deepseek-3.2.0-macos-x64.dmg` | Intel Mac |
-| **Android** | arm64-v8a | `Tavern-Deepseek-3.2.0-android-arm64.apk` | v3.2.0 最新版；另有 `.aab` 供 Google Play；旧版见 [手机历史版本](https://launch.deepseektavern.com/mobile-history.html)（含 v3.1.1、v3.1.0 Beta、v3.0.0 稳定版简化版） |
+| **Windows** | x64 | `Tavern-Deepseek-3.2.1-windows-x64-setup.exe` | Windows 10/11 常规电脑首选 |
+| **Windows** | ARM64 | `Tavern-Deepseek-3.2.1-windows-arm64-setup.exe` | 骁龙本等 ARM64 Windows |
+| **macOS** | Apple Silicon | `Tavern-Deepseek-3.2.1-macos-arm64.dmg` | M 系列芯片 |
+| **macOS** | Intel | `Tavern-Deepseek-3.2.1-macos-x64.dmg` | Intel Mac |
+| **Android** | arm64-v8a | `Tavern-Deepseek-3.2.1-android-arm64.apk` | v3.2.0 最新版；另有 `.aab` 供 Google Play；旧版见 [手机历史版本](https://launch.deepseektavern.com/mobile-history.html)（含 v3.1.1、v3.1.0 Beta、v3.0.0 稳定版简化版） |
 | **iOS** | arm64 | `Tavern-Deepseek-3.0.0-ios-unsigned.ipa` | 约 150 MB，已编译 ad-hoc 签名未签名 IPA，需自签 / 开发者证书，详见 [mobile/README.md](mobile/README.md) |
 
 - Windows 安装包内置 WebView2 引导，安装后自动包含内置 SillyTavern 1.19.1 与全部预设/资源。
@@ -363,7 +365,13 @@ open TavernMobile.xcodeproj
 
 ## 📜 更新历史
 
-### v3.2.0 — 2026-12-17 · 手机端优化 + 应用内自动更新（当前版本）
+### v3.2.1 — 2026-12-22 · 像素酒馆登录修复（当前版本）
+- 🔑 修复像素酒馆账号登录失败：像素酒馆服务端调整登录设备数量上限（32 → 128），此前达到上限时登录返回 `device_limit`。
+- 📢 登录失败提示更明确：按服务端返回显示「登录设备数量已达上限，请退出不再使用的设备后重试」「登录请求过于频繁」「用户名或密码错误，或账号已被禁用」等提示。
+- 💡 「酒馆账户」登录页说明更新：你可以用相同的账号密码登录「酒馆专属大模型网站」，查看 token 消耗和模型定价；网站的模型 API 还能接入其他应用，比如 Tavo、SillyTavern、Cherry Studio 等。网址：https://deepseektavern.com 找回密钥：https://deepseektavern.com/reset
+- 📦 Windows x64 / ARM64、macOS arm64 / x64、Android APK / AAB 同步更新至 3.2.1。
+
+### v3.2.0 — 2026-12-17 · 手机端优化 + 应用内自动更新
 - 📱 手机端 UI 优化：底部导航「集市」→「角色卡集市」；集市「已导入 / NSFW」紧凑自定义复选框；启动页新增「关闭 SillyTavern」按钮；顶部绿色涟漪 + 绿色「酒馆已启动」胶囊；退出应用移至启动页底部并增加「检查应用更新」。
 - ■ 手机端多进程与停止：`TavernService` 独立 `:tavern` 进程，关闭 SillyTavern 后服务进程退出、主界面存活，再次启动新建进程重新初始化并正常就绪；`st_status.json` 主/服务进程状态同步与 PID/HTTP 校验。
 - 🌐 手机端在线拉取 SillyTavern 历史版本：版本页在线列表（1.19.1 内置 + 1.19.0 / 1.18.0 / 1.17.0），下载进度、SHA256 校验、解压安装；完成后弹窗询问是否替换本地（是→如运行中先关闭再切换；否→保留版本稍后切换）；各版本可切换启动。

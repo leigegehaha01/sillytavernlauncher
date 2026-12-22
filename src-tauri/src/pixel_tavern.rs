@@ -437,10 +437,23 @@ pub async fn pt_login(app: AppHandle, username: String, password: String) -> Res
     let text = resp.text().await.unwrap_or_default();
     let body: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
     if !(body.get("success").and_then(|v| v.as_bool()).unwrap_or(false)) {
+        let code = body.get("code").and_then(|v| v.as_str()).unwrap_or("");
+        let err = body.get("error").and_then(|v| v.as_str()).unwrap_or("");
+        let mapped = match if code.is_empty() { err } else { code } {
+            "invalid_credentials" => "用户名或密码错误，或账号已被禁用",
+            "device_limit" => "登录设备数量已达上限，请退出不再使用的设备后重试",
+            "concurrent_update" => "登录请求冲突，请稍后重试",
+            "rate_limited" => "操作过于频繁，请稍后再试",
+            "account_rate_limited" => "登录请求过于频繁，请稍后再试",
+            "account_upstream_unavailable" => "账户服务暂时不可用，请稍后再试",
+            _ => "",
+        };
         let msg = body
             .get("message")
             .and_then(|m| m.as_str())
             .filter(|m| !m.is_empty())
+            .or(if mapped.is_empty() { None } else { Some(mapped) })
+            .or_else(|| if err.is_empty() { None } else { Some(err) })
             .unwrap_or("像素酒馆账号或密码错误");
         return Err(msg.to_string());
     }
