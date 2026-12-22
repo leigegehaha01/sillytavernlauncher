@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref, computed } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
+import { openUrl } from '@tauri-apps/plugin-opener'
 import { toast } from 'vue-sonner'
 import {
   PhKey,
@@ -406,6 +407,11 @@ const openWebRegister = async () => {
   }
 }
 
+const openSiteLink = (url: string) => {
+  if (!isTauri) { window.open(url, '_blank'); return }
+  openUrl(url).catch(() => { window.open(url, '_blank') })
+}
+
 /** 登录后：选择模型 → 直接应用到 SillyTavern（无需填写 API 地址和密钥） */
 const applyTavernModel = async () => {
   if (!isTauri) return
@@ -473,6 +479,10 @@ onMounted(() => {
       <div class="flex items-center gap-2">
         <PhUserCircle :size="20" style="color: #e5b65b;" weight="duotone" />
         <h2 class="text-base font-bold" style="color: #e5b65b;">像素酒馆账户（与酒馆专属大模型同一账号）</h2>
+      </div>
+
+      <div class="rounded-lg px-3 py-2 text-[11px] leading-relaxed" style="background: #121714; border: 1px solid #263c2a; color: #aaa994;">
+        你可以用相同的账号密码登录「酒馆专属大模型网站」，查看 token 消耗和模型定价；网站的模型 API 还能接入其他应用，比如 Tavo、SillyTavern、Cherry Studio 等。网址：<a href="https://deepseektavern.com" style="color: #e5b65b;" @click.prevent="openSiteLink('https://deepseektavern.com')">https://deepseektavern.com</a>　找回密钥：<a href="https://deepseektavern.com/reset" style="color: #e5b65b;" @click.prevent="openSiteLink('https://deepseektavern.com/reset')">https://deepseektavern.com/reset</a>
       </div>
 
       <div v-if="accountLoading" class="text-sm py-2" style="color: #aaa994;">正在检查登录状态...</div>

@@ -44,6 +44,7 @@ public class MainActivity extends Activity {
         getWindow().setNavigationBarColor(Color.parseColor("#120c08"));
         TavernManager.init(this);
         PixelTavernManager.init(this);
+        executor.execute(() -> PixelTavernManager.ensureBuiltinExtensions());
 
         if (Build.VERSION.SDK_INT >= 33) {
             if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {

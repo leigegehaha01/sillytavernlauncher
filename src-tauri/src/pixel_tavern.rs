@@ -2259,6 +2259,7 @@ pub struct FeaturedPlugin {
 
 fn featured_plugins() -> Vec<FeaturedPlugin> {
     vec![
+        ("tavern-helper", "酒馆助手", "N0VI028/JS-Slash-Runner", "酒馆助手（TavernHelper）：前端界面渲染、脚本、变量与 ST API 增强（随启动器内置、默认安装）", "功能增强", 1558),
         ("echo-chamber", "EchoChamber", "mattjaybe/SillyTavern-EchoChamber", "观众反应：为剧情生成 AI 观众弹幕式反应，增加沉浸感", "玩法扩展", 109),
         ("horae", "Horae 时光记忆", "SenriYuki/SillyTavern-Horae", "记忆增强插件：长对话记忆检索与时间线管理", "记忆增强", 215),
         ("summaryception", "Summaryception", "Lodactio/Extension-Summaryception", "自动摘要记忆：分层总结长对话，节省上下文", "记忆增强", 201),
@@ -2287,6 +2288,68 @@ fn featured_plugins() -> Vec<FeaturedPlugin> {
 
 fn user_extensions_dir(app: &AppHandle) -> PathBuf {
     st_data_dir(app).join("default-user").join("extensions")
+}
+
+/// 随应用打包的内置扩展目录（与内置酒馆同级：资源目录/builtin-extensions）
+fn builtin_extensions_dir(app: &AppHandle) -> Option<PathBuf> {
+    let bundled = crate::sillytavern::get_bundled_tavern_path(app.clone()).ok()?;
+    let parent = PathBuf::from(bundled).parent()?.to_path_buf();
+    for cand in [
+        parent.join("builtin-extensions"),
+        parent.join("resources").join("builtin-extensions"),
+    ] {
+        if cand.is_dir() {
+            return Some(cand);
+        }
+    }
+    None
+}
+
+fn copy_dir_recursive(src: &Path, dst: &Path) -> std::io::Result<()> {
+    fs::create_dir_all(dst)?;
+    for entry in fs::read_dir(src)? {
+        let entry = entry?;
+        let to = dst.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            copy_dir_recursive(&entry.path(), &to)?;
+        } else {
+            fs::copy(entry.path(), &to)?;
+        }
+    }
+    Ok(())
+}
+
+/// 默认安装随应用内置的扩展（目前内置「酒馆助手」JS-Slash-Runner）：
+/// 用户扩展目录中尚未安装时自动复制过去（已安装的不覆盖，保留用户配置/更新）
+pub fn ensure_builtin_extensions(app: &AppHandle) {
+    let Some(src_root) = builtin_extensions_dir(app) else { return };
+    let Ok(entries) = fs::read_dir(&src_root) else { return };
+    let dst_root = user_extensions_dir(app);
+    for entry in entries.flatten() {
+        let src = entry.path();
+        if !src.is_dir() { continue; }
+        let Some(name) = src.file_name() else { continue };
+        if !src.join("manifest.json").exists() { continue; }
+        let dst = dst_root.join(name);
+        if dst.join("manifest.json").exists() {
+            continue;
+        }
+        let _ = fs::create_dir_all(&dst_root);
+        let staging = dst_root.join(format!(".installing-{}", name.to_string_lossy()));
+        let _ = fs::remove_dir_all(&staging);
+        if copy_dir_recursive(&src, &staging).is_ok() && staging.join("manifest.json").exists() {
+            let _ = fs::remove_dir_all(&dst);
+            match fs::rename(&staging, &dst) {
+                Ok(_) => tracing::info!("已默认安装内置扩展: {} -> {:?}", name.to_string_lossy(), dst),
+                Err(e) => {
+                    tracing::warn!("默认安装内置扩展失败: {} {}", name.to_string_lossy(), e);
+                    let _ = fs::remove_dir_all(&staging);
+                }
+            }
+        } else {
+            let _ = fs::remove_dir_all(&staging);
+        }
+    }
 }
 
 #[tauri::command]

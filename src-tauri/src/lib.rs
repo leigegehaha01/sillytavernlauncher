@@ -282,6 +282,9 @@ pub fn run() {
                         }
                     }
                 }
+
+                // 3. 默认安装内置扩展（酒馆助手 JS-Slash-Runner）：未安装时自动复制到用户扩展目录
+                pixel_tavern::ensure_builtin_extensions(&handle);
             });
 
             let handle = app.handle().clone();

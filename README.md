@@ -19,7 +19,7 @@
 
 ![圣诞特别版开屏动画](assets/screenshots/splash.png)
 
-> 🔧 **v3.2.1 · 像素酒馆登录修复（2026-12-22）**：修复桌面端与 Android 手机端登录像素酒馆账号失败的问题（服务端把登录设备数上限提升到 128）；登录失败时按服务端返回明确提示（设备数量已达上限 / 登录过于频繁 / 用户名或密码错误），不再一律显示「账号或密码错误」；「酒馆账户」登录页提示更新：同一账号密码可登录「酒馆专属大模型网站」查看 token 消耗和模型定价（https://deepseektavern.com ，找回密钥 https://deepseektavern.com/reset）。
+> 🔧 **v3.2.1 · 像素酒馆登录修复（2026-12-22）**：修复桌面端与 Android 手机端登录像素酒馆账号失败的问题（服务端把登录设备数上限提升到 128）；登录失败时按服务端返回明确提示（设备数量已达上限 / 登录过于频繁 / 用户名或密码错误），不再一律显示「账号或密码错误」；「酒馆账户」登录页提示更新：同一账号密码可登录「酒馆专属大模型网站」查看 token 消耗和模型定价（https://deepseektavern.com ，找回密钥 https://deepseektavern.com/reset）；启动器内置「酒馆助手（TavernHelper）」扩展，首次启动自动安装到 SillyTavern 用户扩展目录（默认安装，已安装则不覆盖）。
 
 > 📱 **v3.2.0 · 手机端优化 + 应用内自动更新（2026-12-17）**：桌面端与 Android 同步升级 3.2.0。Android 手机端优化 UI：底部导航「集市」更名「角色卡集市」、集市筛选紧凑复选框；启动页新增 **「关闭 SillyTavern」按钮**（独立 `:tavern` 服务进程，关闭后主界面存活、再次启动重新初始化）；顶部 Logo 就绪后 **绿色涟漪 + 绿色「酒馆已启动」胶囊**；退出应用移至启动页底部并新增 **「检查应用更新」**；版本页新增 **在线拉取 SillyTavern 历史版本**（内置 1.19.1 + 在线 1.19.0 / 1.18.0 / 1.17.0，拉取后弹窗询问是否替换本地：是→关闭并切换 / 否→保留版本列表稍后切换，各版本可切换启动）。
 >
@@ -88,7 +88,7 @@
 | 🃏 **角色卡集市** | 原创 + 公开角色卡（900+ 张）、预设/世界书/正则资源；查看全部介绍、下载 PNG+JSON、一键导入四件套、取消导入 |
 | 🔌 **多 API 供应商** | OpenAI Chat Completions / OpenAI Responses / Anthropic Messages / Google Gemini；添加、测试、获取模型、一键切换并应用 |
 | ⚙️ **自动集成** | 聊天 API、TTS（tavern-speech-2.8-turbo）、图片生成（gpt-image-2.6-flare 等）、像素酒馆主题；启动酒馆时自动重应用 |
-| 🧩 **常用插件** | 内置 10 个高人气 SillyTavern 扩展，一键下载安装（用户扩展 / 全局扩展） |
+| 🧩 **常用插件** | 内置 11 个高人气 SillyTavern 扩展，一键下载安装（用户扩展 / 全局扩展）；「酒馆助手」随启动器内置并默认安装 |
 | 🕰️ **版本管理** | 内置版本 + GitHub 在线拉取 / 本地版本；切换版本后配置、角色卡、API 自动落到选中版本 |
 | 🧠 **预设上限统一** | 内置 ST 所有预设统一上下文 1M（1,000,000）、最大回复 2w（20,000），开启解锁上下文 |
 | 📱 **Android / iOS** | Android v3.2.0 手机本机运行 SillyTavern（一键关闭 SillyTavern、绿色涟漪与「酒馆已启动」、在线拉取历史版本 1.19.0 / 1.18.0 / 1.17.0、应用内自动更新，以及角色卡集市、账号直连模型、多 API、我的资源、插件管理、多版本管理、开屏动画与活动通知）；iOS v3.0.0；同时推荐在线像素酒馆一键直达 |
@@ -171,10 +171,11 @@
 
 ### 6. 常用插件一键安装
 
-内置 10 个常用 SillyTavern 扩展，点击即可下载并安装到当前选中的酒馆版本（可勾选安装为全局扩展）：
+内置 11 个常用 SillyTavern 扩展（其中「酒馆助手」随启动器内置、默认自动安装），点击即可下载并安装到当前选中的酒馆版本（可勾选安装为全局扩展）：
 
 | 插件 | 说明 | 分类 |
 |---|---|---|
+| **酒馆助手（TavernHelper）** | 前端界面渲染、脚本、变量与 ST API 增强（内置、默认安装） | 功能增强 |
 | **EchoChamber** | 观众反应：为剧情生成 AI 观众弹幕式反应，增加沉浸感 | 玩法扩展 |
 | **Horae 时光记忆** | 记忆增强：长对话记忆检索与时间线管理 | 记忆增强 |
 | **Summaryception** | 自动摘要记忆：分层总结长对话，节省上下文 | 记忆增强 |
@@ -270,7 +271,7 @@
 - 首页按钮顺序改为「应用内打开 SillyTavern」优先，并提示浏览器打开时部分 API 配置可能不生效；修复应用内 WebView 顶部工具栏被状态栏 / 导航栏遮挡的问题。
 
 **5. 插件管理（与桌面端一致）**
-- 「资源 → 插件管理」内置桌面端同款 10 个精选插件：EchoChamber、Horae 时光记忆、Summaryception、Character Creator、Character Library、Stepped Thinking、World Info Recommender、Pathweaver、Image Auto Generation、Chat Top Bar。
+- 「资源 → 插件管理」内置桌面端同款 11 个精选插件（「酒馆助手」随 APK 内置并默认安装）：酒馆助手、EchoChamber、Horae 时光记忆、Summaryception、Character Creator、Character Library、Stepped Thinking、World Info Recommender、Pathweaver、Image Auto Generation、Chat Top Bar。
 - 一键从 GitHub 下载并部署到手机本地 SillyTavern 的「用户扩展」（`default-user/extensions`）或「全局扩展」（`public/scripts/extensions/third-party`，需先启动一次本地 SillyTavern）；已安装插件可二次确认移除。安装后刷新 SillyTavern 前端并在扩展中启用。
 
 **6. SillyTavern 多版本管理**

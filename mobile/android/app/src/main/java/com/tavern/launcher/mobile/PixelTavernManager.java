@@ -1181,6 +1181,7 @@ public final class PixelTavernManager {
 
     private static List<FeaturedPlugin> featuredPlugins() {
         List<FeaturedPlugin> list = new ArrayList<>();
+        list.add(new FeaturedPlugin("tavern-helper", "酒馆助手", "N0VI028/JS-Slash-Runner", "酒馆助手（TavernHelper）：前端界面渲染、脚本、变量与 ST API 增强（随启动器内置、默认安装）", "功能增强", 1558));
         list.add(new FeaturedPlugin("echo-chamber", "EchoChamber", "mattjaybe/SillyTavern-EchoChamber", "观众反应：为剧情生成 AI 观众弹幕式反应，增加沉浸感", "玩法扩展", 109));
         list.add(new FeaturedPlugin("horae", "Horae 时光记忆", "SenriYuki/SillyTavern-Horae", "记忆增强插件：长对话记忆检索与时间线管理", "记忆增强", 215));
         list.add(new FeaturedPlugin("summaryception", "Summaryception", "Lodactio/Extension-Summaryception", "自动摘要记忆：分层总结长对话，节省上下文", "记忆增强", 201));
@@ -1344,6 +1345,51 @@ public final class PixelTavernManager {
             try { res.put("ok", false); res.put("error", t.getMessage() == null ? t.toString() : t.getMessage()); } catch (Exception ignored) {}
         }
         return res;
+    }
+
+    // ───────────────────────── 内置扩展（默认安装） ─────────────────────────
+
+    /** 默认安装随 APK 内置的扩展（酒馆助手 JS-Slash-Runner）：用户扩展目录尚未安装时自动复制过去（已安装的不覆盖） */
+    public static void ensureBuiltinExtensions() {
+        if (appContext == null) return;
+        try {
+            String[] names = appContext.getAssets().list("builtin-extensions");
+            if (names == null) return;
+            for (String name : names) {
+                if (name == null || name.isEmpty()) continue;
+                File dest = new File(userExtensionsDir(), name);
+                if (new File(dest, "manifest.json").isFile()) continue;
+                File staging = new File(userExtensionsDir(), ".installing-" + name);
+                deleteTree(staging);
+                copyAssetTree("builtin-extensions/" + name, staging);
+                if (new File(staging, "manifest.json").isFile()) {
+                    deleteTree(dest);
+                    if (!staging.renameTo(dest)) deleteTree(staging);
+                    else Log.i("PixelTavern", "已默认安装内置扩展: " + name);
+                } else {
+                    deleteTree(staging);
+                }
+            }
+        } catch (Throwable t) {
+            Log.w("PixelTavern", "默认安装内置扩展失败: " + t.getMessage());
+        }
+    }
+
+    private static void copyAssetTree(String assetPath, File dest) throws IOException {
+        String[] children = appContext.getAssets().list(assetPath);
+        if (children == null || children.length == 0) {
+            File parent = dest.getParentFile();
+            if (parent != null && !parent.exists()) parent.mkdirs();
+            try (InputStream in = appContext.getAssets().open(assetPath);
+                 FileOutputStream out = new FileOutputStream(dest)) {
+                byte[] buf = new byte[32 * 1024];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            }
+            return;
+        }
+        if (!dest.exists() && !dest.mkdirs()) throw new IOException("创建目录失败: " + dest);
+        for (String c : children) copyAssetTree(assetPath + "/" + c, new File(dest, c));
     }
 
     private static String regexKeyOf(JSONObject v) {

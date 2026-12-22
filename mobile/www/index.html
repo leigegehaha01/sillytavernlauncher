@@ -237,6 +237,10 @@
           <span id="accountBadge" class="badge badge-idle">未登录</span>
         </div>
 
+        <p class="muted small" id="siteNotice">
+          你可以用相同的账号密码登录「酒馆专属大模型网站」，查看 token 消耗和模型定价；网站的模型 API 还能接入其他应用，比如 Tavo、SillyTavern、Cherry Studio 等。网址：<a href="https://deepseektavern.com" style="color:var(--gold);">https://deepseektavern.com</a>　找回密钥：<a href="https://deepseektavern.com/reset" style="color:var(--gold);">https://deepseektavern.com/reset</a>
+        </p>
+
         <div id="loginForm">
           <p class="muted small">登录后自动创建 <code>launch-tavern-chat</code> 密钥并保存到「酒馆专属大模型」供应商，之后只需选择模型即可一键写入 SillyTavern。</p>
           <label class="field">
@@ -429,7 +433,7 @@
         </div>
 
         <div id="resourcePanePlugins" class="hidden">
-          <div class="login-bar"><span>与桌面端一致的 10 个常用插件，可一键下载并部署到本地 SillyTavern。</span></div>
+          <div class="login-bar"><span>与桌面端一致的 11 个常用插件，可一键下载并部署到本地 SillyTavern（「酒馆助手」已内置并默认安装）。</span></div>
           <label class="switch plugin-global-switch"><input type="checkbox" id="pluginInstallGlobal" /> <span>安装为全局扩展（public/scripts/extensions/third-party）</span></label>
           <div id="pluginStatus" class="status-message">加载插件列表中…</div>
           <div id="pluginList" class="plugin-list"></div>
