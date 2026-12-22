@@ -8,7 +8,7 @@
 
 一键启动 **内置 SillyTavern 1.19.1**，自动配置酒馆专属大模型、TTS、生图与主题皮肤；内置角色卡集市、常用插件一键安装、多 API 供应商管理与版本管理。
 
-[![Version](https://img.shields.io/badge/version-3.2.3-e5b65b?style=for-the-badge)](https://github.com/leigegehaha01/sillytavernlauncher/releases)
+[![Version](https://img.shields.io/badge/version-3.2.4-e5b65b?style=for-the-badge)](https://github.com/leigegehaha01/sillytavernlauncher/releases)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Android%20%7C%20iOS-1e7a46?style=for-the-badge)](#-下载安装)
 [![License](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue?style=for-the-badge)](LICENSE)
 [![Website](https://img.shields.io/badge/官网-launch.deepseektavern.com-c0392b?style=for-the-badge)](https://launch.deepseektavern.com/)
@@ -19,6 +19,8 @@
 
 ![圣诞特别版开屏动画](assets/screenshots/splash.png)
 
+> 🎙️ **v3.2.4 · 语音输入 + 微信通话式语音对话插件（2026-12-22）**：启动器桌面端与 Android 内置两个新语音插件并默认安装。**语音输入**：按住麦克风说话，默认调用酒馆专属大模型 `tavern-asr` 转成文字填入输入框，方便聊天与文字创作；**语音通话**：微信电话式全屏界面，点击「语音通话」接通后按住说话、松开发送，角色通过 `tavern-tts-breeze` 实时 WebSocket 语音边生成边回答，支持随时打断、实时字幕、通话计时与可拖动放大的字幕文本框。同步补齐酒馆服务端 ASR / Breeze 会话代理、HuggingFace 镜像、Android 麦克风权限与移动端适配；桌面端与 Android 同步更新。
+>
 > 🛠️ **v3.2.3 · 修复 UI 美化主题不生效（2026-12-22）**：修复桌面端与 Android 应用 UI 美化主题后 SillyTavern 界面不变的问题。ST 1.19 页面加载时只读取 `settings.json → power_user` 中的色值、`custom_css` 等主题字段，不会按主题名反查主题文件；现在应用主题时会把主题 JSON 全量字段合并进 `power_user`，用 ST 默认 settings 模板补齐旧版最小配置，并在桌面端启动 / Android 启动 SillyTavern 前自动同步；像素酒馆登录自动应用主题同样修复。
 >
 > 🎨 **v3.2.2 · UI 美化主题中心 + 默认像素酒馆主题（2026-12-22）**：桌面端侧边栏新增「UI 美化」、Android 手机端底部导航新增「美化」标签页。内置 **12 套酒馆 UI 美化包**（像素酒馆、星夜漫游、傍晚、可爱捏、情人节主题、爱莉希雅、白、线条小狗、蒸汽波 梦核、赛博朋克、闪亮冬季、雾霾蓝，共 18 个主题样式），附真实预览图，支持同包多款式选择。全新制作 **像素酒馆风格 UI 主题**（深色像素网格背景、金色描边、方形像素边框、金色 / 蓝色聊天气泡、酒馆金色按钮与输入框）并设为 **默认加载主题**；应用主题时写入 `default-user/themes/` 并同步 `settings.json` 当前主题（重启或刷新 SillyTavern 后生效），所有内置主题也会一并安装到酒馆主题列表。

@@ -1,6 +1,8 @@
 package com.tavern.launcher.mobile;
 
+import android.Manifest;
 import android.app.Activity;
+import android.content.pm.PackageManager;
 import android.content.ClipData;
 import android.content.Intent;
 import android.graphics.Color;
@@ -10,6 +12,7 @@ import android.os.Looper;
 import android.view.ViewGroup;
 import android.net.Uri;
 import android.webkit.ValueCallback;
+import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -19,8 +22,10 @@ import android.widget.FrameLayout;
 
 public class WebActivity extends Activity {
     private static final int FILE_CHOOSER_REQ = 1001;
+    private static final int REQ_MIC = 1002;
     private WebView webView;
     private ValueCallback<Uri[]> fileChooserCallback;
+    private PermissionRequest pendingMicRequest;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -51,9 +56,31 @@ public class WebActivity extends Activity {
         s.setJavaScriptCanOpenWindowsAutomatically(true);
         s.setSupportMultipleWindows(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
-        s.setUserAgentString(s.getUserAgentString() + " TavernLauncherMobile/3.2.3");
+        s.setUserAgentString(s.getUserAgentString() + " TavernLauncherMobile/3.2.4");
 
         webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onPermissionRequest(final PermissionRequest request) {
+                runOnUiThread(() -> {
+                    if (request == null) return;
+                    boolean wantsAudio = false;
+                    String[] res = request.getResources();
+                    if (res != null) {
+                        for (String r : res) if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)) wantsAudio = true;
+                    }
+                    if (!wantsAudio) { request.deny(); return; }
+                    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                        request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+                    } else {
+                        pendingMicRequest = request;
+                        requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC);
+                    }
+                });
+            }
+            @Override
+            public void onPermissionRequestCanceled(PermissionRequest request) {
+                if (pendingMicRequest == request) pendingMicRequest = null;
+            }
             @Override
             public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> filePathCallback, FileChooserParams params) {
                 if (fileChooserCallback != null) {
@@ -98,6 +125,19 @@ public class WebActivity extends Activity {
         root.addView(webView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
         webView.loadUrl(url);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_MIC) {
+            PermissionRequest req = pendingMicRequest;
+            pendingMicRequest = null;
+            if (req == null) return;
+            boolean ok = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            if (ok) req.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+            else req.deny();
+        }
     }
 
     @Override

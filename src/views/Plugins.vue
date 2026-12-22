@@ -71,7 +71,7 @@ onMounted(load)
         <div>
           <h1 class="text-xl font-bold" style="color: #e5b65b; font-family: Georgia, serif;">常用插件推荐 · 一键安装</h1>
           <p class="text-xs mt-0.5" style="color: #aaa994;">
-            精选 11 个高人气 SillyTavern 扩展，一键下载并安装到当前选中酒馆版本中（「酒馆助手」随启动器内置、默认安装）
+            精选 11 个高人气 SillyTavern 扩展，一键下载并安装到当前选中酒馆版本中（「酒馆助手」「语音输入」「语音通话」随启动器内置、默认安装）
           </p>
         </div>
       </div>

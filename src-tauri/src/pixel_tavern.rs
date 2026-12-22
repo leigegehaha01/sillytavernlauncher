@@ -1776,6 +1776,105 @@ fn ensure_st_patches(st_root: &Path) -> Vec<String> {
             }
         }
     }
+    // ── 0b. 语音插件：/api/speech/tavern-transcribe 服务端代理酒馆专属大模型 tavern-asr（服务端注入密钥） ──
+    let speech_js = st_root.join("src").join("endpoints").join("speech.js");
+    if let Ok(content) = fs::read_to_string(&speech_js) {
+        if !content.contains("TAVERN_ASR_PROXY") {
+            let route = r##"
+/* TAVERN_ASR_PROXY start — 酒馆专属大模型 tavern-asr 本地代理（密钥由服务端读取，不暴露给前端） */
+router.post('/tavern-transcribe', async (req, res) => {
+    try {
+        const body = req.body || {};
+        if (!body.audio) return res.status(400).json({ error: '缺少音频数据' });
+        const dirs = req.user.directories;
+        const key = readSecret(dirs, SECRET_KEYS.CUSTOM_OPENAI_TTS)
+            || readSecret(dirs, SECRET_KEYS.CUSTOM)
+            || readSecret(dirs, SECRET_KEYS.OPENAI);
+        if (!key) return res.status(400).json({ error: '未找到酒馆专属大模型 API Key，请先在启动器登录像素酒馆账号' });
+        const b64 = String(body.audio).includes(',') ? String(body.audio).split(',')[1] : String(body.audio);
+        const buf = Buffer.from(b64, 'base64');
+        const fd = new FormData();
+        fd.append('file', buf, { filename: 'voice.wav', contentType: 'audio/wav' });
+        fd.append('model', body.model || 'tavern-asr');
+        const lang = body.lang && body.lang !== 'auto' ? (body.lang === 'zh' ? 'zh' : body.lang) : '';
+        if (lang) fd.append('language', lang);
+        fd.append('response_format', 'json');
+        const upstream = await fetch('https://deepseektavern.com/v1/audio/transcriptions', {
+            method: 'POST',
+            headers: { Authorization: 'Bearer ' + key, ...fd.getHeaders() },
+            body: fd,
+        });
+        const txt = await upstream.text();
+        if (!upstream.ok) return res.status(upstream.status).json({ error: txt.slice(0, 300) });
+        let data; try { data = JSON.parse(txt); } catch (_) { data = { text: txt }; }
+        return res.json({ text: String((data && data.text) || '').trim() });
+    } catch (e) {
+        console.error('[tavern-transcribe]', e);
+        return res.status(500).json({ error: (e && e.message) || String(e) });
+    }
+});
+/* TAVERN_ASR_PROXY end */
+"##;
+            let mut out = content;
+            if !out.ends_with('\n') { out.push('\n'); }
+            out.push_str(route);
+            if fs::write(&speech_js, out).is_ok() {
+                notes.push("已添加酒馆专属大模型 ASR（tavern-asr）本地代理接口".into());
+            }
+        }
+    }
+    // ── 0c. 语音插件：/api/speech/tavern-breeze-session 代理创建 Breeze 实时语音会话（服务端注入密钥） ──
+    if let Ok(content) = fs::read_to_string(&speech_js) {
+        if !content.contains("TAVERN_BREEZE_SESSION") {
+            let route = r##"
+/* TAVERN_BREEZE_SESSION start — 酒馆专属大模型 Breeze 实时语音会话创建代理（服务端注入密钥） */
+router.post('/tavern-breeze-session', async (req, res) => {
+    try {
+        const b = req.body || {};
+        const dirs = req.user.directories;
+        const key = readSecret(dirs, SECRET_KEYS.CUSTOM_OPENAI_TTS)
+            || readSecret(dirs, SECRET_KEYS.CUSTOM)
+            || readSecret(dirs, SECRET_KEYS.OPENAI);
+        if (!key) return res.status(400).json({ error: '未找到酒馆专属大模型 API Key，请先在启动器登录像素酒馆账号' });
+        const voice = String(b.voice || 'voc_BfHgYrij_zV1E98djBzbzgpx').trim();
+        const url = 'https://deepseektavern.com/v1/tts-breeze/text-to-speech/' + encodeURIComponent(voice) + '/realtime-sessions';
+        const payload = {
+            output_format: 'pcm',
+            language_code: b.language || 'zh',
+            voice_settings: { speed: Number(b.speed) || 1, volume: Number(b.volume) || 1 },
+        };
+        if (b.inactivity_timeout_seconds) payload.inactivity_timeout_seconds = Math.max(1, Math.min(180, Number(b.inactivity_timeout_seconds) || 30));
+        if (b.instructions) payload.instructions = String(b.instructions).slice(0, 500);
+        const up = await fetch(url, {
+            method: 'POST',
+            headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+        });
+        const txt = await up.text();
+        if (!up.ok) return res.status(up.status).json({ error: txt.slice(0, 300) });
+        let data;
+        try { data = JSON.parse(txt); } catch (_) { return res.status(500).json({ error: '实时会话返回异常' }); }
+        const wsUrl = String(data.websocket_url || data.direct_websocket_url || '');
+        if (!wsUrl.startsWith('wss://deepseektavern.com/')) return res.status(500).json({ error: '实时会话地址异常' });
+        return res.json({
+            websocket_url: wsUrl,
+            expires_at: data.expires_at || '',
+            audio_format: data.audio_format || { codec: 'pcm_s16le', sample_rate: 24000, channels: 1, sample_width_bits: 16 },
+        });
+    } catch (e) {
+        console.error('[tavern-breeze-session]', e);
+        return res.status(500).json({ error: (e && e.message) || String(e) });
+    }
+});
+"##;
+            let mut out = content;
+            if !out.ends_with('\n') { out.push('\n'); }
+            out.push_str(route);
+            if fs::write(&speech_js, out).is_ok() {
+                notes.push("已添加 Breeze 实时语音会话创建代理接口".into());
+            }
+        }
+    }
     // ── 1. 后端生图端点补丁：支持自定义 OpenAI 兼容生图端点（像素酒馆） ──
     let openai_js = st_root.join("src").join("endpoints").join("openai.js");
     if let Ok(content) = fs::read_to_string(&openai_js) {

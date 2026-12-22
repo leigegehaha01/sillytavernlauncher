@@ -1,0 +1,288 @@
+/* 语音输入 · ASR Voice Input —— 跟随酒馆主题变量（深/浅色主题都协调） */
+
+#tvi-mic-btn,
+#tvi-settings-btn {
+  position: relative;
+  color: var(--SmartThemeBodyColor, inherit);
+  user-select: none;
+  -webkit-user-select: none;
+  transition: opacity .15s ease, color .15s ease, transform .15s ease;
+}
+
+#tvi-mic-btn:focus-visible,
+#tvi-settings-btn:focus-visible {
+  outline: 1px solid var(--SmartThemeQuoteColor, #e5b65b);
+  outline-offset: -2px;
+}
+
+#tvi-mic-btn.tvi-rec {
+  opacity: 1 !important;
+  color: #ff7a6b !important;
+  animation: tvi-pulse 1.1s ease-in-out infinite;
+}
+
+#tvi-mic-btn.tvi-busy {
+  opacity: 1 !important;
+  color: var(--SmartThemeQuoteColor, #e5b65b) !important;
+  animation: tvi-blink 1s ease-in-out infinite;
+}
+
+#tvi-settings-btn.tvi-gear-active {
+  opacity: 1 !important;
+  color: var(--SmartThemeQuoteColor, #e5b65b) !important;
+}
+
+@keyframes tvi-pulse {
+  0%, 100% { filter: drop-shadow(0 0 0 rgba(255, 122, 107, .0)); }
+  50% { filter: drop-shadow(0 0 4px rgba(255, 122, 107, .85)); }
+}
+
+@keyframes tvi-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .35; }
+}
+
+/* 输入框上方状态条 */
+#tvi-rec-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  width: calc(100% - 16px);
+  margin: 0 auto 6px auto;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--SmartThemeBorderColor, rgba(128, 128, 128, .5));
+  background-color: var(--SmartThemeBlurTintColor, rgba(23, 23, 23, .95));
+  color: var(--SmartThemeBodyColor, #dcdcd2);
+  font-family: var(--mainFontFamily, inherit);
+  font-size: calc(var(--mainFontSize, 15px) * .82);
+  line-height: 1.35;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .25);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+#tvi-rec-bar[data-kind="rec"] {
+  border-color: rgba(255, 122, 107, .65);
+}
+
+#tvi-rec-bar[data-kind="proc"] {
+  border-color: var(--SmartThemeQuoteColor, rgba(229, 182, 91, .65));
+}
+
+#tvi-rec-bar[data-kind="ok"] {
+  border-color: rgba(116, 170, 109, .8);
+}
+
+#tvi-rec-bar[data-kind="err"] {
+  border-color: rgba(224, 96, 79, .85);
+}
+
+.tvi-bar-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--SmartThemeEmColor, #8a8a8a);
+}
+
+#tvi-rec-bar[data-kind="rec"] .tvi-bar-dot {
+  background: #ff7a6b;
+  animation: tvi-blink 1s ease-in-out infinite;
+}
+
+#tvi-rec-bar[data-kind="proc"] .tvi-bar-dot {
+  background: var(--SmartThemeQuoteColor, #e5b65b);
+  animation: tvi-blink .8s ease-in-out infinite;
+}
+
+#tvi-rec-bar[data-kind="ok"] .tvi-bar-dot { background: #74c46d; }
+#tvi-rec-bar[data-kind="err"] .tvi-bar-dot { background: #e0604f; }
+
+.tvi-bar-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#tvi-rec-bar[data-kind="err"] .tvi-bar-text { color: #ff9c8f; }
+
+.tvi-bar-time {
+  flex: none;
+  min-width: 34px;
+  text-align: right;
+  opacity: .75;
+  font-variant-numeric: tabular-nums;
+  font-family: var(--monoFontFamily, monospace);
+}
+
+.tvi-meter {
+  flex: none;
+  width: 64px;
+  height: 6px;
+  border-radius: 99px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--SmartThemeBodyColor, #ccc) 18%, transparent);
+  border: 1px solid var(--SmartThemeBorderColor, rgba(128, 128, 128, .4));
+}
+
+.tvi-meter > i {
+  display: block;
+  width: 0%;
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #74c46d, var(--SmartThemeQuoteColor, #e5b65b));
+  transition: width .08s linear;
+}
+
+.tvi-bar-cancel {
+  flex: none;
+  cursor: pointer;
+  border: 1px solid var(--SmartThemeBorderColor, rgba(128, 128, 128, .5));
+  border-radius: 7px;
+  background: transparent;
+  color: var(--SmartThemeBodyColor, #dcdcd2);
+  font-family: inherit;
+  font-size: inherit;
+  padding: 2px 8px;
+  line-height: 1.4;
+}
+
+.tvi-bar-cancel:hover {
+  border-color: #e0604f;
+  color: #ff9c8f;
+}
+
+/* 设置面板 */
+#tvi-panel {
+  position: fixed;
+  right: 16px;
+  bottom: 78px;
+  z-index: 10010;
+  display: none;
+  flex-direction: column;
+  gap: 10px;
+  width: 360px;
+  max-width: calc(100vw - 24px);
+  max-height: min(78vh, 640px);
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid var(--SmartThemeBorderColor, rgba(128, 128, 128, .55));
+  background-color: var(--SmartThemeBlurTintColor, rgba(23, 23, 23, .97));
+  color: var(--SmartThemeBodyColor, #dcdcd2);
+  font-family: var(--mainFontFamily, inherit);
+  font-size: calc(var(--mainFontSize, 15px) * .84);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, .5);
+  backdrop-filter: blur(var(--SmartThemeBlurStrength, 10px));
+  -webkit-backdrop-filter: blur(var(--SmartThemeBlurStrength, 10px));
+}
+
+#tvi-panel.tvi-open { display: flex; }
+
+.tvi-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--SmartThemeBorderColor, rgba(128, 128, 128, .4));
+}
+
+.tvi-title {
+  flex: 1;
+  font-weight: 700;
+  color: var(--SmartThemeQuoteColor, #e5b65b);
+}
+
+.tvi-close {
+  border: none;
+  background: transparent;
+  color: var(--SmartThemeEmColor, #999);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 4px;
+}
+
+.tvi-close:hover { color: var(--SmartThemeBodyColor, #fff); }
+
+.tvi-form {
+  display: grid;
+  grid-template-columns: 86px minmax(0, 1fr);
+  gap: 8px 8px;
+  align-items: center;
+}
+
+.tvi-form label {
+  color: var(--SmartThemeEmColor, #999);
+  font-size: .95em;
+}
+
+.tvi-form select,
+.tvi-form input[type="text"],
+.tvi-form input[type="password"],
+.tvi-form input[type="number"] {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  font-size: 1em;
+  padding: 5px 7px;
+  border-radius: 7px;
+  border: 1px solid var(--SmartThemeBorderColor, rgba(128, 128, 128, .5));
+  background-color: var(--SmartThemeChatTintColor, rgba(0, 0, 0, .25));
+  color: var(--SmartThemeBodyColor, #dcdcd2);
+  font-family: inherit;
+}
+
+.tvi-form select option {
+  background-color: var(--SmartThemeBlurTintColor, #171717);
+  color: var(--SmartThemeBodyColor, #dcdcd2);
+}
+
+.tvi-shortcut-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.tvi-shortcut-row input[type="checkbox"] {
+  flex: none;
+  margin: 0;
+  accent-color: var(--SmartThemeQuoteColor, #e5b65b);
+}
+
+.tvi-shortcut-row input[type="text"] {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.tvi-full { grid-column: 1 / -1; }
+
+.tvi-hint {
+  color: var(--SmartThemeEmColor, #999);
+  font-size: .9em;
+  line-height: 1.5;
+}
+
+.tvi-hidden { display: none !important; }
+
+@media (max-width: 600px) {
+  #tvi-panel {
+    right: 8px;
+    left: 8px;
+    bottom: 70px;
+    width: auto;
+    max-width: none;
+    max-height: 70vh;
+  }
+  .tvi-meter { width: 44px; }
+}
+
+/* 麦克风设备选择 */
+.tvi-shortcut-row select#tvi-mic-device { flex: 1; min-width: 0; }
+.tvi-shortcut-row #tvi-mic-refresh { flex: none; padding: 0 9px; min-width: 34px; }

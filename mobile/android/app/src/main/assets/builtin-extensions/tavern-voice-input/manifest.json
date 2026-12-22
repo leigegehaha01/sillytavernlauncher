@@ -1,0 +1,14 @@
+{
+  "display_name": "语音输入 · ASR Voice Input",
+  "loading_order": 61,
+  "requires": [],
+  "optional": [],
+  "js": "index.js",
+  "css": "style.css",
+  "hooks": {
+    "activate": "init"
+  },
+  "author": "Tavern Launcher",
+  "version": "1.0.0",
+  "homePage": ""
+}

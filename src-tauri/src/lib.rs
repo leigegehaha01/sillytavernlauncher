@@ -265,11 +265,16 @@ pub fn run() {
                             .unwrap_or("1.19.1")
                             .to_string();
                         let cur_path = config.sillytavern.version.path.replace('\\', "/");
-                        let is_currently_bundled = cur_path.contains("/resources/sillytavern-");
+                        let cur_exists = !config.sillytavern.version.path.is_empty()
+                            && std::path::Path::new(&config.sillytavern.version.path).exists();
+                        let is_currently_bundled = cur_path.contains("/resources/sillytavern-")
+                            || cur_path.ends_with("/resources/sillytavern");
                         let needs_update = (config.sillytavern.version.version.is_empty()
                             && config.sillytavern.version.path.is_empty())
-                            // 用户之前用的是旧内置版本（resources/sillytavern-1.18.0）：自动升级到新内置版本
-                            || (is_currently_bundled && config.sillytavern.version.path != bundled_path);
+                            // 用户之前用的是旧内置版本（resources/sillytavern 或 resources/sillytavern-1.18.0）：自动升级到新内置版本
+                            || (is_currently_bundled && config.sillytavern.version.path != bundled_path)
+                            // 配置的旧内置目录已不存在（例如旧版 /private/tmp 启动器）：自动回退到当前内置酒馆
+                            || !cur_exists;
                         if needs_update {
                             let has_nm = tavern_dir.join("node_modules").join("express").exists();
                             config.sillytavern.version = crate::types::LocalTavernItem {

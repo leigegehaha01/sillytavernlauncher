@@ -375,7 +375,7 @@ public final class TavernManager {
                 conn.setInstanceFollowRedirects(false);
                 conn.setConnectTimeout(timeoutSec * 1000);
                 conn.setReadTimeout(timeoutSec * 1000);
-                conn.setRequestProperty("User-Agent", "TavernLauncherMobile/3.2.3");
+                conn.setRequestProperty("User-Agent", "TavernLauncherMobile/3.2.4");
                 conn.setRequestProperty("Accept", "application/json, */*");
                 int code = conn.getResponseCode();
                 if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
@@ -512,7 +512,7 @@ public final class TavernManager {
                         conn.setInstanceFollowRedirects(false);
                         conn.setConnectTimeout(20000);
                         conn.setReadTimeout(60000);
-                        conn.setRequestProperty("User-Agent", "TavernLauncherMobile/3.2.3");
+                        conn.setRequestProperty("User-Agent", "TavernLauncherMobile/3.2.4");
                         conn.setRequestProperty("Accept", "application/zip, application/octet-stream, */*");
                         int code = conn.getResponseCode();
                         if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
@@ -895,6 +895,69 @@ public final class TavernManager {
         persistStatus();
     }
 
+    /** 为解压后的 SillyTavern 补齐酒馆专属大模型语音代理路由与 HF 镜像（幂等，按标记判断） */
+    private static void ensureStPatches(Context ctx, File stDir) {
+        try {
+            File speech = new File(stDir, "src/endpoints/speech.js");
+            if (speech.isFile()) {
+                String content = readUtf8File(speech);
+                boolean changed = false;
+                if (!content.contains("TAVERN_ASR_PROXY")) {
+                    String route = readAssetUtf8(ctx, "st-patches/tavern-asr-proxy.js");
+                    if (route != null && !route.isEmpty()) {
+                        if (!content.endsWith("\n")) content += "\n";
+                        content += route;
+                        changed = true;
+                    }
+                }
+                if (!content.contains("TAVERN_BREEZE_SESSION")) {
+                    String route = readAssetUtf8(ctx, "st-patches/tavern-breeze-session.js");
+                    if (route != null && !route.isEmpty()) {
+                        if (!content.endsWith("\n")) content += "\n";
+                        content += route;
+                        changed = true;
+                    }
+                }
+                if (changed) writeUtf8File(speech, content);
+            }
+            File transformers = new File(stDir, "src/transformers.js");
+            if (transformers.isFile()) {
+                String tf = readUtf8File(transformers);
+                if (tf != null && !tf.contains("TAVERN_HF_ENDPOINT")) {
+                    String old = "function configureTransformers() {\n    // Limit the number of threads to 1 to avoid issues on Android\n    env.backends.onnx.wasm.numThreads = 1;";
+                    String neu = "function configureTransformers() {\n    // Limit the number of threads to 1 to avoid issues on Android\n    env.backends.onnx.wasm.numThreads = 1;\n    // Tavern Launcher: 国内默认使用 HuggingFace 镜像（可用 TAVERN_HF_ENDPOINT 覆盖）\n    const hfEndpoint = process.env.TAVERN_HF_ENDPOINT || 'https://hf-mirror.com/';\n    if (hfEndpoint) env.remoteHost = hfEndpoint.endsWith('/') ? hfEndpoint : hfEndpoint + '/';";
+                    if (tf.contains(old)) writeUtf8File(transformers, tf.replace(old, neu));
+                }
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "ensureStPatches failed: " + t.getMessage());
+        }
+    }
+
+    private static String readUtf8File(File f) {
+        try (FileInputStream in = new FileInputStream(f); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            return new String(out.toByteArray(), StandardCharsets.UTF_8);
+        } catch (Throwable t) { return null; }
+    }
+
+    private static void writeUtf8File(File f, String content) {
+        try (FileOutputStream out = new FileOutputStream(f)) {
+            out.write(content.getBytes(StandardCharsets.UTF_8));
+        } catch (Throwable t) { Log.w(TAG, "writeUtf8File failed: " + t.getMessage()); }
+    }
+
+    private static String readAssetUtf8(Context ctx, String path) {
+        try (InputStream in = ctx.getAssets().open(path); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            return new String(out.toByteArray(), StandardCharsets.UTF_8);
+        } catch (Throwable t) { return null; }
+    }
+
     private static void ensureConfig(Context ctx) throws IOException {
         File data = getDataDir();
         if (!data.exists() && !data.mkdirs()) throw new IOException("无法创建数据目录");
@@ -956,6 +1019,9 @@ public final class TavernManager {
                 persistStatus();
             }
             ensureConfig(ctx);
+            // 启动 SillyTavern 前补齐语音插件服务端代理（ASR / Breeze 实时会话）与 HuggingFace 镜像，
+            // 覆盖首次解压以及从旧版本升级、已有解压目录的用户
+            try { ensureStPatches(ctx, getStDir()); } catch (Throwable t) { Log.w(TAG, "ST voice patches failed: " + t.getMessage()); }
             // 启动 SillyTavern 前同步 UI 美化主题（写入主题文件并把全部主题字段合并进 settings.json），
             // 确保已安装用户/首次启动也能生效
             try { UiThemeManager.ensureDefault(ctx); } catch (Throwable ignored) {}

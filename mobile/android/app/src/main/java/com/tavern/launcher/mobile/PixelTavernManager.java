@@ -71,7 +71,7 @@ public final class PixelTavernManager {
         }
         return balance;
     }
-    private static final String UA = "TavernLauncherMobile/3.2.3";
+    private static final String UA = "TavernLauncherMobile/3.2.4";
     private static final int MAX_IMAGE_CACHE = 80;
 
     private static Context appContext;
