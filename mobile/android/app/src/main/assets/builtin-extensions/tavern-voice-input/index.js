@@ -174,11 +174,11 @@ function buildUI() {
       <select id="tvi-asr-provider" class="text_pole">
         <option value="tavern">酒馆专属大模型 · tavern-asr（默认）</option>
         <option value="server">酒馆本地 Whisper（本机模型）</option>
-        <option value="openai">OpenAI 兼容 ASR 接口</option>
+        <option value="openai">自定义 OpenAI 兼容 ASR（自行配置接口与模型）</option>
         <option value="browser">浏览器语音识别（Web Speech）</option>
       </select>
 
-      <label for="tvi-tavern-model" class="tvi-tavern-only">模型</label>
+      <label for="tvi-tavern-model" class="tvi-tavern-only">ASR 模型（可自定义）</label>
       <input id="tvi-tavern-model" class="text_pole tvi-tavern-only" type="text" placeholder="tavern-asr" autocomplete="off">
       <label for="tvi-tavern-key" class="tvi-tavern-only">API Key（备用）</label>
       <input id="tvi-tavern-key" class="text_pole tvi-tavern-only" type="password" placeholder="已登录启动器时自动使用酒馆密钥，可留空" autocomplete="off">
@@ -316,7 +316,7 @@ function syncFormVisibility() {
   } else if (p === 'server') {
     ui.providerHint.textContent = '使用酒馆服务端 /api/speech/recognize（transformers.js Whisper）。首次使用需下载模型，国内网络需要镜像；模型越大越准但越慢，推荐先试 whisper-base。';
   } else if (p === 'openai') {
-    ui.providerHint.textContent = '调用 OpenAI 兼容接口：POST {接口地址}/audio/transcriptions，表单字段 file / model / language。接口地址示例：https://api.openai.com/v1。';
+    ui.providerHint.textContent = '自定义 OpenAI 兼容 ASR：POST {接口地址}/audio/transcriptions（表单字段 file / model / language），可填写任意 OpenAI 兼容或自建 ASR 服务地址、API Key 与模型名，例如 OpenAI whisper-1、Groq whisper-large-v3、SiliconFlow / SenseVoice、本地 faster-whisper / FunASR 等。无需像素酒馆账号或启动器即可使用。';
   } else {
     ui.providerHint.textContent = '使用浏览器内置 Web Speech 识别（Chrome / Edge / Safari，通常需要联网）。不支持的环境会提示改用本地 Whisper。';
   }

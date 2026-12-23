@@ -16,6 +16,10 @@ const DEFAULTS = {
   asrProvider: 'tavern',
   tavernAsrModel: 'tavern-asr',
   tavernApiKey: '',
+  openaiBase: '',
+  openaiKey: '',
+  openaiModel: 'whisper-1',
+  whisperModel: 'Xenova/whisper-base',
   lang: 'zh',
   micDeviceId: '',
   simpleAudio: false,
@@ -74,10 +78,14 @@ function loadSettings() {
   for (const k of Object.keys(DEFAULTS)) {
     if (es[EXT][k] === undefined || es[EXT][k] === null) es[EXT][k] = DEFAULTS[k];
   }
-  es[EXT].asrProvider = 'tavern';
+  if (!['tavern', 'openai', 'server'].includes(es[EXT].asrProvider)) es[EXT].asrProvider = 'tavern';
   es[EXT].ttsMode = 'breeze';
-  es[EXT].tavernAsrModel = String(es[EXT].tavernAsrModel || 'tavern-asr');
-  es[EXT].breezeModel = String(es[EXT].breezeModel || 'tavern-tts-breeze');
+  es[EXT].tavernAsrModel = String(es[EXT].tavernAsrModel || 'tavern-asr').trim() || 'tavern-asr';
+  es[EXT].openaiBase = String(es[EXT].openaiBase || '').trim();
+  es[EXT].openaiKey = String(es[EXT].openaiKey || '').trim();
+  es[EXT].openaiModel = String(es[EXT].openaiModel || 'whisper-1').trim() || 'whisper-1';
+  es[EXT].whisperModel = String(es[EXT].whisperModel || 'Xenova/whisper-base').trim() || 'Xenova/whisper-base';
+  es[EXT].breezeModel = String(es[EXT].breezeModel || 'tavern-tts-breeze').trim() || 'tavern-tts-breeze';
   es[EXT].breezeVoice = String(es[EXT].breezeVoice || 'voc_BfHgYrij_zV1E98djBzbzgpx');
   es[EXT].breezeSpeed = clamp(parseFloat(es[EXT].breezeSpeed) || 1, 0.5, 1.5);
   es[EXT].micDeviceId = String(es[EXT].micDeviceId || '');
@@ -169,13 +177,55 @@ function buildUI() {
         <div class="trv-mic-row"><select id="trv-mic-device" class="text_pole"><option value="">系统默认麦克风</option></select><button type="button" class="menu_button" id="trv-mic-refresh" title="刷新麦克风设备">↻</button></div>
         <label for="trv-lang">识别语言</label>
         <select id="trv-lang" class="text_pole">${LANG_OPTIONS.map(o => `<option value="${escapeHtml(o.value)}">${escapeHtml(o.label)}</option>`).join('')}</select>
+
+        <label for="trv-asr-provider">ASR 来源（可自定义模型）</label>
+        <select id="trv-asr-provider" class="text_pole">
+          <option value="tavern">酒馆专属大模型 tavern-asr（启动器默认）</option>
+          <option value="openai">自定义 OpenAI 兼容 ASR（自己填接口与模型）</option>
+          <option value="server">酒馆本地 Whisper（transformers.js）</option>
+        </select>
+
+        <div class="trv-asr-group" data-asr="tavern">
+          <label for="trv-tavern-asr-model">ASR 模型（酒馆专属大模型）</label>
+          <input id="trv-tavern-asr-model" class="text_pole" type="text" placeholder="tavern-asr" autocomplete="off">
+        </div>
+
+        <div class="trv-asr-group" data-asr="openai">
+          <label for="trv-openai-base">ASR 接口地址（Base URL）</label>
+          <input id="trv-openai-base" class="text_pole" type="text" placeholder="https://api.openai.com/v1" autocomplete="off">
+          <label for="trv-openai-key">ASR API Key</label>
+          <input id="trv-openai-key" class="text_pole" type="password" placeholder="sk-..." autocomplete="off">
+          <label for="trv-openai-model">ASR 模型</label>
+          <input id="trv-openai-model" class="text_pole" type="text" placeholder="whisper-1" autocomplete="off">
+          <div class="trv-sheet-sub">调用 {接口地址}/audio/transcriptions（OpenAI 兼容协议），支持任意自建或第三方 ASR 服务与模型名。</div>
+        </div>
+
+        <div class="trv-asr-group" data-asr="server">
+          <label for="trv-whisper-model">Whisper 模型</label>
+          <select id="trv-whisper-model" class="text_pole">
+            <option value="Xenova/whisper-tiny">whisper-tiny · 最快</option>
+            <option value="Xenova/whisper-base">whisper-base · 推荐</option>
+            <option value="Xenova/whisper-small">whisper-small · 最准但慢</option>
+          </select>
+          <div class="trv-sheet-sub">调用酒馆服务端 /api/speech/recognize（本地 Whisper 模型，无需外部 ASR 服务）。</div>
+        </div>
+
+        <label for="trv-breeze-model">TTS 模型（Breeze）</label>
+        <input id="trv-breeze-model" class="text_pole" type="text" placeholder="tavern-tts-breeze" list="trv-tts-models" autocomplete="off">
+        <datalist id="trv-tts-models">
+          <option value="tavern-tts-breeze"></option>
+          <option value="breeze-tts-2-multilingual"></option>
+          <option value="breeze-tts-2.6"></option>
+          <option value="breeze-tts-2.5"></option>
+          <option value="breeze-tts-2"></option>
+        </datalist>
         <label for="trv-breeze-voice">Breeze 音色 ID</label>
         <input id="trv-breeze-voice" class="text_pole" type="text" placeholder="voc_BfHgYrij_zV1E98djBzbzgpx" autocomplete="off">
         <label for="trv-breeze-speed">Breeze 语速 <span id="trv-breeze-speed-val" class="trv-val"></span></label>
         <input id="trv-breeze-speed" type="range" min="0.6" max="1.5" step="0.05">
-        <label for="trv-breeze-key">API Key（备用）</label>
+        <label for="trv-breeze-key">酒馆专属大模型 API Key（备用）</label>
         <input id="trv-breeze-key" class="text_pole" type="password" placeholder="已登录启动器时自动使用酒馆密钥，可留空" autocomplete="off">
-        <div class="trv-sheet-info">ASR 默认 <code>tavern-asr</code> · TTS 默认 <code>tavern-tts-breeze</code>（酒馆专属大模型网站实时 WebSocket 合成）。录音文字会自动填入酒馆聊天；如提示麦克风无声，请切换麦克风设备或再试一次（会自动启用兼容录音模式）。</div>
+        <div class="trv-sheet-info">ASR 可自由选择：酒馆专属大模型 <code>tavern-asr</code>、自定义 OpenAI 兼容接口（自填 Base URL / API Key / 模型名）、酒馆本地 Whisper。TTS 默认 <code>tavern-tts-breeze</code>，支持填写其他 Breeze 模型名。使用自定义 ASR 时无需像素酒馆账号或启动器。录音文字会自动填入酒馆聊天；如提示麦克风无声，请切换麦克风设备或再试一次（会自动启用兼容录音模式）。</div>
       </div>
     </div>`;
   document.body.appendChild(overlay);
@@ -203,6 +253,14 @@ function buildUI() {
   ui.micDevice = overlay.querySelector('#trv-mic-device');
   ui.micRefresh = overlay.querySelector('#trv-mic-refresh');
   ui.lang = overlay.querySelector('#trv-lang');
+  ui.asrProvider = overlay.querySelector('#trv-asr-provider');
+  ui.asrGroups = overlay.querySelectorAll('.trv-asr-group');
+  ui.tavernAsrModel = overlay.querySelector('#trv-tavern-asr-model');
+  ui.openaiBase = overlay.querySelector('#trv-openai-base');
+  ui.openaiKey = overlay.querySelector('#trv-openai-key');
+  ui.openaiModel = overlay.querySelector('#trv-openai-model');
+  ui.whisperModel = overlay.querySelector('#trv-whisper-model');
+  ui.breezeModel = overlay.querySelector('#trv-breeze-model');
   ui.breezeVoice = overlay.querySelector('#trv-breeze-voice');
   ui.breezeSpeed = overlay.querySelector('#trv-breeze-speed');
   ui.breezeSpeedVal = overlay.querySelector('#trv-breeze-speed-val');
@@ -211,6 +269,14 @@ function buildUI() {
   ui.sheetMask = overlay.querySelector('#trv-sheet-mask');
 
   ui.lang.value = settings.lang;
+  ui.asrProvider.value = settings.asrProvider || 'tavern';
+  ui.tavernAsrModel.value = settings.tavernAsrModel || 'tavern-asr';
+  ui.openaiBase.value = settings.openaiBase || '';
+  ui.openaiKey.value = settings.openaiKey || '';
+  ui.openaiModel.value = settings.openaiModel || 'whisper-1';
+  ui.whisperModel.value = settings.whisperModel || 'Xenova/whisper-base';
+  ui.breezeModel.value = settings.breezeModel || 'tavern-tts-breeze';
+  syncAsrFields();
   ui.breezeVoice.value = settings.breezeVoice;
   ui.breezeSpeed.value = settings.breezeSpeed;
   ui.breezeSpeedVal.textContent = Number(settings.breezeSpeed).toFixed(2) + 'x';
@@ -228,6 +294,13 @@ function buildUI() {
   overlay.querySelector('#trv-sheet-close').addEventListener('click', () => toggleSheet(false));
   ui.sheetMask.addEventListener('click', () => toggleSheet(false));
   ui.lang.addEventListener('change', () => { settings.lang = ui.lang.value; saveSettings(); });
+  ui.asrProvider.addEventListener('change', () => { settings.asrProvider = ui.asrProvider.value; saveSettings(); syncAsrFields(); });
+  ui.tavernAsrModel.addEventListener('input', () => { settings.tavernAsrModel = ui.tavernAsrModel.value.trim() || 'tavern-asr'; saveSettings(); });
+  ui.openaiBase.addEventListener('input', () => { settings.openaiBase = ui.openaiBase.value.trim(); saveSettings(); });
+  ui.openaiKey.addEventListener('input', () => { settings.openaiKey = ui.openaiKey.value.trim(); saveSettings(); });
+  ui.openaiModel.addEventListener('input', () => { settings.openaiModel = ui.openaiModel.value.trim() || 'whisper-1'; saveSettings(); });
+  ui.whisperModel.addEventListener('change', () => { settings.whisperModel = ui.whisperModel.value; saveSettings(); });
+  ui.breezeModel.addEventListener('change', () => { settings.breezeModel = ui.breezeModel.value.trim() || DEFAULTS.breezeModel; saveSettings(); closeBreezeSocket(); });
   ui.breezeVoice.addEventListener('change', () => { settings.breezeVoice = ui.breezeVoice.value.trim() || DEFAULTS.breezeVoice; saveSettings(); closeBreezeSocket(); });
   ui.breezeSpeed.addEventListener('input', () => { settings.breezeSpeed = clamp(parseFloat(ui.breezeSpeed.value) || 1, 0.5, 1.5); ui.breezeSpeedVal.textContent = Number(settings.breezeSpeed).toFixed(2) + 'x'; saveSettings(); });
   ui.breezeKey.addEventListener('input', () => { settings.tavernApiKey = ui.breezeKey.value.trim(); saveSettings(); });
@@ -260,6 +333,11 @@ function buildUI() {
 
   refreshCharacter();
   updateCallUI();
+}
+
+function syncAsrFields() {
+  const p = ui.asrProvider ? ui.asrProvider.value : 'tavern';
+  if (ui.asrGroups) ui.asrGroups.forEach(g => g.classList.toggle('trv-hidden', g.dataset.asr !== p));
 }
 
 function captionMaxHeight() {
@@ -872,7 +950,7 @@ function onStreamToken(text) {
 function createBreezeRt() {
   return {
     ws: null, ready: false, connecting: null, audioCtx: null, nextTime: 0,
-    sources: new Set(), audioFormat: null, voice: '', speed: 0, seq: 0,
+    sources: new Set(), audioFormat: null, voice: '', speed: 0, model: '', seq: 0,
     active: false, awaitingCancel: false, waiters: [], bytesThisReply: 0,
   };
 }
@@ -978,9 +1056,13 @@ function openBreezeSocket(data) {
     };
   });
 }
-async function ensureBreezeRealtime(voice, speed, lang) {
+function breezeModelName() {
+  return String(settings.breezeModel || BREEZE_TTS_MODEL).trim() || BREEZE_TTS_MODEL;
+}
+async function ensureBreezeRealtime(voice, speed, lang, model) {
   if (!breezeRt) breezeRt = createBreezeRt();
-  if (breezeRt.ws && breezeRt.ws.readyState === 1 && breezeRt.ready && breezeRt.voice === voice && Math.abs(breezeRt.speed - speed) < 0.001) return breezeRt.ws;
+  model = String(model || breezeModelName()).trim() || BREEZE_TTS_MODEL;
+  if (breezeRt.ws && breezeRt.ws.readyState === 1 && breezeRt.ready && breezeRt.voice === voice && Math.abs(breezeRt.speed - speed) < 0.001 && breezeRt.model === model) return breezeRt.ws;
   if (breezeRt.connecting) return await breezeRt.connecting;
   breezeRt.connecting = (async () => {
     try {
@@ -992,7 +1074,7 @@ async function ensureBreezeRealtime(voice, speed, lang) {
         const res = await fetch('/api/speech/tavern-breeze-session', {
           method: 'POST',
           headers: Object.assign({ 'Content-Type': 'application/json' }, ext && ext.getRequestHeaders ? ext.getRequestHeaders() : {}),
-          body: JSON.stringify({ voice, speed, language: lang === 'en' ? 'en' : 'zh', inactivity_timeout_seconds: 180 }),
+          body: JSON.stringify({ voice, speed, model, language: lang === 'en' ? 'en' : 'zh', inactivity_timeout_seconds: 180 }),
         });
         if (res.ok) data = await res.json();
         else { try { const j = await res.json(); proxyErr = (j && (j.error || j.message)) || ('HTTP ' + res.status); } catch (_) { proxyErr = 'HTTP ' + res.status; } }
@@ -1001,9 +1083,11 @@ async function ensureBreezeRealtime(voice, speed, lang) {
         const key = String(settings.tavernApiKey || '').trim();
         if (!key) throw new Error('创建 Breeze 实时会话失败：' + (proxyErr || '无返回') + '。请确认已登录启动器像素酒馆账号，或在设置填写酒馆专属大模型 API Key');
         const url = 'https://deepseektavern.com/v1/tts-breeze/text-to-speech/' + encodeURIComponent(voice) + '/realtime-sessions';
+        const directBody = { output_format: 'pcm', language_code: lang === 'en' ? 'en' : 'zh', voice_settings: { speed, volume: 1 }, inactivity_timeout_seconds: 180 };
+        if (/^breeze-tts-/i.test(model)) directBody.model_id = model;
         const r2 = await fetch(url, {
           method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
-          body: JSON.stringify({ output_format: 'pcm', language_code: lang === 'en' ? 'en' : 'zh', voice_settings: { speed, volume: 1 }, inactivity_timeout_seconds: 180 }),
+          body: JSON.stringify(directBody),
         });
         if (!r2.ok) throw new Error('创建 Breeze 实时会话失败（HTTP ' + r2.status + '）');
         data = await r2.json();
@@ -1011,7 +1095,7 @@ async function ensureBreezeRealtime(voice, speed, lang) {
       if (!data.websocket_url) throw new Error('实时会话未返回 websocket_url');
       if (!String(data.websocket_url).startsWith('wss://deepseektavern.com/')) throw new Error('实时会话地址异常');
       const ws = await openBreezeSocket(data);
-      breezeRt.voice = voice; breezeRt.speed = speed;
+      breezeRt.voice = voice; breezeRt.speed = speed; breezeRt.model = model;
       return ws;
     } finally { breezeRt.connecting = null; }
   })();
@@ -1045,7 +1129,7 @@ function splitForBreezeTurns(text) {
 async function breezeRunTurn(text, token) {
   const voice = String(settings.breezeVoice || BREEZE_TTS_VOICE_DEFAULT).trim() || BREEZE_TTS_VOICE_DEFAULT;
   const speed = clamp(parseFloat(settings.breezeSpeed) || 1, 0.5, 1.5);
-  const ws = await ensureBreezeRealtime(voice, speed, settings.lang);
+  const ws = await ensureBreezeRealtime(voice, speed, settings.lang, breezeModelName());
   if (token !== st.speakToken) return 'cancelled';
   if (breezeRt.awaitingCancel) {
     try { await breezeWaitEvent(['turn.cancelled', 'turn.done'], 2500); } catch (_) {}
@@ -1119,7 +1203,7 @@ function prewarmBreeze() {
   try {
     const voice = String(settings.breezeVoice || BREEZE_TTS_VOICE_DEFAULT).trim() || BREEZE_TTS_VOICE_DEFAULT;
     const speed = clamp(parseFloat(settings.breezeSpeed) || 1, 0.5, 1.5);
-    ensureBreezeRealtime(voice, speed, settings.lang).catch(e => console.warn(LOG, 'Breeze 预连接失败', e));
+    ensureBreezeRealtime(voice, speed, settings.lang, breezeModelName()).catch(e => console.warn(LOG, 'Breeze 预连接失败', e));
   } catch (e) { console.warn(LOG, 'prewarm failed', e); }
 }
 
@@ -1222,7 +1306,7 @@ async function breezeSpeakChunk(text, token) {
   try {
     const voice = String(settings.breezeVoice || BREEZE_TTS_VOICE_DEFAULT).trim() || BREEZE_TTS_VOICE_DEFAULT;
     const speed = clamp(parseFloat(settings.breezeSpeed) || 1, 0.5, 1.5);
-    await ensureBreezeRealtime(voice, speed, settings.lang);
+    await ensureBreezeRealtime(voice, speed, settings.lang, breezeModelName());
     if (token !== st.speakToken) return 'cancelled';
     breezeAudioCtx();
     if (!breezeRt.sources.size) breezeRt.nextTime = 0;

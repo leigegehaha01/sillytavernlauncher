@@ -76,7 +76,7 @@ public class MainActivity extends Activity {
         s.setAllowFileAccessFromFileURLs(true);
         s.setAllowUniversalAccessFromFileURLs(true);
         s.setMediaPlaybackRequiresUserGesture(false);
-        s.setUserAgentString(s.getUserAgentString() + " TavernLauncherMobile/3.2.4");
+        s.setUserAgentString(s.getUserAgentString() + " TavernLauncherMobile/3.2.5");
 
         webView.setWebChromeClient(new WebChromeClient() {
             @Override

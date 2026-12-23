@@ -1843,6 +1843,8 @@ router.post('/tavern-breeze-session', async (req, res) => {
             language_code: b.language || 'zh',
             voice_settings: { speed: Number(b.speed) || 1, volume: Number(b.volume) || 1 },
         };
+        const wantedModel = String(b.model || '').trim();
+        if (/^breeze-tts-/i.test(wantedModel)) payload.model_id = wantedModel;
         if (b.inactivity_timeout_seconds) payload.inactivity_timeout_seconds = Math.max(1, Math.min(180, Number(b.inactivity_timeout_seconds) || 30));
         if (b.instructions) payload.instructions = String(b.instructions).slice(0, 500);
         const up = await fetch(url, {

@@ -314,3 +314,6 @@
   .trv-call-side { width: 48px; height: 48px; }
   .trv-call-tip { display: none; }
 }
+
+.trv-asr-group { display: flex; flex-direction: column; gap: 8px; }
+.trv-sheet-sub { font-size: 11px; line-height: 1.65; color: rgba(235,255,245,.46); margin: -2px 0 2px; }
