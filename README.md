@@ -8,7 +8,7 @@
 
 一键启动 **内置 SillyTavern 1.19.1**，自动配置酒馆专属大模型、TTS、生图与主题皮肤；内置角色卡集市、常用插件一键安装、多 API 供应商管理与版本管理。
 
-[![Version](https://img.shields.io/badge/version-3.2.5-e5b65b?style=for-the-badge)](https://github.com/leigegehaha01/sillytavernlauncher/releases)
+[![Version](https://img.shields.io/badge/version-3.2.6-e5b65b?style=for-the-badge)](https://github.com/leigegehaha01/sillytavernlauncher/releases)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Android%20%7C%20iOS-1e7a46?style=for-the-badge)](#-下载安装)
 [![License](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue?style=for-the-badge)](LICENSE)
 [![Website](https://img.shields.io/badge/官网-launch.deepseektavern.com-c0392b?style=for-the-badge)](https://launch.deepseektavern.com/)
@@ -19,6 +19,8 @@
 
 ![圣诞特别版开屏动画](assets/screenshots/splash.png)
 
+> 💳 **v3.2.6 · 新增内嵌支付渠道（2026-12-25）**
+>
 > 🧩 **v3.2.5 · 语音插件支持用户自由配置 ASR 模型（2026-12-23）**：两个语音插件都支持独立使用，不再强制依赖酒馆专属大模型 / 像素酒馆默认模型。语音输入在设置中选择「自定义 OpenAI 兼容 ASR」填写自己的 Base URL、API Key 与模型名即可使用自己的 ASR 模型（也支持酒馆本地 Whisper / 浏览器识别）；语音通话在 ⚙ 语音设置中同样可切换自定义 OpenAI 兼容 ASR（Base URL / API Key / 模型名）或酒馆本地 Whisper，并支持自定义 TTS（Breeze）模型名。同步更新两个 MIT 开源插件仓库与官网语音插件专题页（https://launch.deepseektavern.com/plugins.html）。
 >
 > 🎙️ **v3.2.4 · 语音输入 + 微信通话式语音对话插件（2026-12-22）**：启动器桌面端与 Android 内置两个新语音插件并默认安装。**语音输入**：按住麦克风说话，默认调用酒馆专属大模型 `tavern-asr` 转成文字填入输入框，方便聊天与文字创作；**语音通话**：微信电话式全屏界面，点击「语音通话」接通后按住说话、松开发送，角色通过 `tavern-tts-breeze` 实时 WebSocket 语音边生成边回答，支持随时打断、实时字幕、通话计时与可拖动放大的字幕文本框。同步补齐酒馆服务端 ASR / Breeze 会话代理、HuggingFace 镜像、Android 麦克风权限与移动端适配；桌面端与 Android 同步更新。

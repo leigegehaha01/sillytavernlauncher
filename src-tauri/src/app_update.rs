@@ -74,7 +74,7 @@ fn build_client(timeout_secs: u64) -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(15))
         .timeout(Duration::from_secs(timeout_secs))
-        .user_agent("TavernLauncher/3.2.5")
+        .user_agent("TavernLauncher/3.2.6")
         .build()
         .map_err(|e| format!("创建网络客户端失败: {}", e))
 }
@@ -167,7 +167,7 @@ async fn download_update(app: &AppHandle, url: &str, version: &str, dest: &Path,
     let client = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(20))
         .timeout(Duration::from_secs(1800))
-        .user_agent("TavernLauncher/3.2.5")
+        .user_agent("TavernLauncher/3.2.6")
         .build()
         .map_err(|e| format!("创建下载客户端失败: {}", e))?;
     emit_progress(app, "starting", 0, 0, "正在连接更新服务器…");
