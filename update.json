@@ -1,44 +1,44 @@
 {
-  "version": "3.2.6",
-  "notes": "v3.2.6 · 新增内嵌支付渠道",
+  "version": "3.2.7",
+  "notes": "v3.2.7 · 修复内嵌支付渠道",
   "releasedAt": "2026-12-25",
   "websiteUrl": "https://launch.deepseektavern.com/download.html",
-  "releasePage": "https://github.com/leigegehaha01/sillytavernlauncher/releases/tag/v3.2.6",
+  "releasePage": "https://github.com/leigegehaha01/sillytavernlauncher/releases/tag/v3.2.7",
   "platforms": {
     "android": {
       "url": "https://launch.deepseektavern.com/go/android_apk",
-      "githubUrl": "https://github.com/leigegehaha01/sillytavernlauncher/releases/download/v3.2.6/Tavern-Deepseek-3.2.6-android-arm64.apk",
-      "fileName": "Tavern-Deepseek-3.2.6-android-arm64.apk",
-      "size": 155540541,
-      "sha256": "0494baf8e77bd9fb22ad63c9d69ed62dbfc907091b7fcb2cee8f73673dde3f03"
+      "githubUrl": "https://github.com/leigegehaha01/sillytavernlauncher/releases/download/v3.2.7/Tavern-Deepseek-3.2.7-android-arm64.apk",
+      "fileName": "Tavern-Deepseek-3.2.7-android-arm64.apk",
+      "size": 155540617,
+      "sha256": "a607c8356446075796707752a1a06fe3b35e944a3ffbc40c1f3ac02dd8709410"
     },
     "windows-x64": {
       "url": "https://launch.deepseektavern.com/go/windows_x64",
-      "githubUrl": "https://github.com/leigegehaha01/sillytavernlauncher/releases/download/v3.2.6/Tavern-Deepseek-3.2.6-windows-x64-setup.exe",
-      "fileName": "Tavern-Deepseek-3.2.6-windows-x64-setup.exe",
-      "size": 190813172,
-      "sha256": "a6e5463cec4b020bc4290b0043254a0aaeab6acafeeafe1e1c85578b0549d164"
+      "githubUrl": "https://github.com/leigegehaha01/sillytavernlauncher/releases/download/v3.2.7/Tavern-Deepseek-3.2.7-windows-x64-setup.exe",
+      "fileName": "Tavern-Deepseek-3.2.7-windows-x64-setup.exe",
+      "size": 190819543,
+      "sha256": "7a056afe4badfcbd50f35dcc0eb04aa6d2c17e1b3c2167c15dbad03bcd007424"
     },
     "windows-arm64": {
       "url": "https://launch.deepseektavern.com/go/windows_arm64",
-      "githubUrl": "https://github.com/leigegehaha01/sillytavernlauncher/releases/download/v3.2.6/Tavern-Deepseek-3.2.6-windows-arm64-setup.exe",
-      "fileName": "Tavern-Deepseek-3.2.6-windows-arm64-setup.exe",
-      "size": 186027654,
-      "sha256": "11e3253e1b270a5ed77e6245da3851d5feaf241bad4bc10fed0c3e0a0516c879"
+      "githubUrl": "https://github.com/leigegehaha01/sillytavernlauncher/releases/download/v3.2.7/Tavern-Deepseek-3.2.7-windows-arm64-setup.exe",
+      "fileName": "Tavern-Deepseek-3.2.7-windows-arm64-setup.exe",
+      "size": 186039811,
+      "sha256": "3fad18582ffb4bff8ddfbecaf95f166ac983b61327070c59cb7fa42ca49a6025"
     },
     "macos-arm64": {
       "url": "https://launch.deepseektavern.com/go/macos_arm64",
-      "githubUrl": "https://github.com/leigegehaha01/sillytavernlauncher/releases/download/v3.2.6/Tavern-Deepseek-3.2.6-macos-arm64.dmg",
-      "fileName": "Tavern-Deepseek-3.2.6-macos-arm64.dmg",
-      "size": 278366859,
-      "sha256": "5fbdc2c72c38525af3cfedead4c47251e58a83e3b6629fab64c8e7e68ebd7c1f"
+      "githubUrl": "https://github.com/leigegehaha01/sillytavernlauncher/releases/download/v3.2.7/Tavern-Deepseek-3.2.7-macos-arm64.dmg",
+      "fileName": "Tavern-Deepseek-3.2.7-macos-arm64.dmg",
+      "size": 278368287,
+      "sha256": "74da2d0e0b472df17bcc52c64c3e19a625413d0249b2aa77d7fd7fd5ac8f3c71"
     },
     "macos-x64": {
       "url": "https://launch.deepseektavern.com/go/macos_x64",
-      "githubUrl": "https://github.com/leigegehaha01/sillytavernlauncher/releases/download/v3.2.6/Tavern-Deepseek-3.2.6-macos-x64.dmg",
-      "fileName": "Tavern-Deepseek-3.2.6-macos-x64.dmg",
-      "size": 278784307,
-      "sha256": "30c3566d4ecd298eff076eb0e6735a870a7c0a736f932c415af38cb059f529f2"
+      "githubUrl": "https://github.com/leigegehaha01/sillytavernlauncher/releases/download/v3.2.7/Tavern-Deepseek-3.2.7-macos-x64.dmg",
+      "fileName": "Tavern-Deepseek-3.2.7-macos-x64.dmg",
+      "size": 278768134,
+      "sha256": "2b0ae1071310a07e845d8a9384ed1c4fd6b9bd33403314623bf01efc1dfc9fab"
     }
   }
 }
