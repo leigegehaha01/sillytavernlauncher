@@ -85,7 +85,7 @@ const importPreset = async (preset: PresetEntry) => {
     toast.success(`已导入：${getDisplayName(preset.fileName)}`)
     emit('presetImported')
   } catch (e: any) {
-    toast.error(e?.message || '导入失败')
+    toast.error(typeof e === 'string' ? e : (e?.message || '导入失败'))
   } finally {
     const next = new Set(importingPreset.value)
     next.delete(preset.fileName)

@@ -5,6 +5,7 @@ use tauri::AppHandle;
 use tauri::Manager;
 
 use crate::types::CharacterCardFile;
+use serde_json::Value;
 
 // ─────────────────────────────────────────────
 // 内部辅助：角色卡目录
@@ -251,12 +252,31 @@ pub async fn import_character_card_from_bytes(
 // 预设资源（bundled presets）
 // ─────────────────────────────────────────────
 
+/// 内置资源目录：优先使用 Tauri 资源目录；开发版 / 清理过 target 的本地版回退到源码 resources。
+fn get_bundled_resource_dir(app: &AppHandle, name: &str) -> PathBuf {
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Ok(resource_dir) = app.path().resource_dir() {
+        candidates.push(resource_dir.join(name));
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        for ancestor in exe.ancestors() {
+            candidates.push(ancestor.join("resources").join(name));
+            candidates.push(ancestor.join(name));
+        }
+    }
+    if let Ok(cwd) = std::env::current_dir() {
+        candidates.push(cwd.join("src-tauri").join("resources").join(name));
+        candidates.push(cwd.join("resources").join(name));
+    }
+    candidates
+        .iter()
+        .find(|p| p.exists())
+        .cloned()
+        .unwrap_or_else(|| candidates.into_iter().next().unwrap_or_else(|| PathBuf::from(name)))
+}
+
 fn get_bundled_presets_dir(app: &AppHandle) -> PathBuf {
-    let resource_dir = app
-        .path()
-        .resource_dir()
-        .unwrap_or_else(|_| PathBuf::from("."));
-    resource_dir.join("presets")
+    get_bundled_resource_dir(app, "presets")
 }
 
 fn get_user_presets_dir(app: &AppHandle) -> PathBuf {
@@ -368,14 +388,37 @@ pub async fn import_bundled_preset(
             fs::create_dir_all(&target_dir).map_err(|e| format!("创建目录失败: {}", e))?;
         }
 
-        // OpenAI 预设保存到 default-user/OpenAI Settings/<预设名>.json
-        // 默认禁止覆盖；同名时返回错误，由前端提示用户
+        // OpenAI 预设保存到 default-user/OpenAI Settings/<预设名>.json。
+        // 内置预设允许重复导入并覆盖旧文件：用户更新启动器后需要用新版内置预设替换旧副本。
         let target_path = target_dir.join(&file_name);
-        if target_path.exists() {
-            return Err(format!("同名预设已存在：{}（请先在酒馆里删除或重命名后重试）", file_name));
+        if target_path.is_dir() {
+            return Err(format!("目标路径是目录，无法导入预设：{}", target_path.display()));
         }
+        fs::copy(&source_path, &target_path)
+            .map_err(|e| format!("复制预设失败（{} → {}）：{}", source_path.display(), target_path.display(), e))?;
 
-        fs::copy(&source_path, &target_path).map_err(|e| format!("复制失败: {}", e))?;
+        // 推荐的「酒馆专用模型」预设导入后自动设为当前 OpenAI 预设，
+        // 下次启动 SillyTavern 即可生效（ST 会在启动时扫描 OpenAI Settings 目录）。
+        if file_name.contains("酒馆专用") {
+            let settings_path = crate::utils::get_st_data_dir(&app_clone)
+                .join("default-user")
+                .join("settings.json");
+            if let Ok(raw) = fs::read_to_string(&settings_path) {
+                if let Ok(mut settings) = serde_json::from_str::<Value>(&raw) {
+                    if let Some(oai) = settings.get_mut("oai_settings").and_then(Value::as_object_mut) {
+                        let preset_name = PathBuf::from(&file_name)
+                            .file_stem()
+                            .and_then(|v| v.to_str())
+                            .unwrap_or(&file_name)
+                            .to_string();
+                        oai.insert("preset_settings_openai".to_string(), Value::String(preset_name));
+                        if let Ok(text) = serde_json::to_string_pretty(&settings) {
+                            let _ = fs::write(&settings_path, text);
+                        }
+                    }
+                }
+            }
+        }
         Ok(())
     })
     .await
@@ -383,11 +426,7 @@ pub async fn import_bundled_preset(
 }
 
 fn get_bundled_cards_dir(app: &AppHandle) -> PathBuf {
-    let resource_dir = app
-        .path()
-        .resource_dir()
-        .unwrap_or_else(|_| PathBuf::from("."));
-    resource_dir.join("character-cards")
+    get_bundled_resource_dir(app, "character-cards")
 }
 
 #[tauri::command]
