@@ -8,7 +8,7 @@
 
 一键启动 **内置 SillyTavern 1.19.1**，自动配置酒馆专属大模型、TTS、生图与主题皮肤；内置角色卡集市、常用插件一键安装、多 API 供应商管理与版本管理。
 
-[![Version](https://img.shields.io/badge/version-3.2.12-e5b65b?style=for-the-badge)](https://github.com/leigegehaha01/sillytavernlauncher/releases)
+[![Version](https://img.shields.io/badge/version-3.2.13-e5b65b?style=for-the-badge)](https://github.com/leigegehaha01/sillytavernlauncher/releases)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Android%20%7C%20iOS-1e7a46?style=for-the-badge)](#-下载安装)
 [![License](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue?style=for-the-badge)](LICENSE)
 [![Website](https://img.shields.io/badge/官网-launch.deepseektavern.com-c0392b?style=for-the-badge)](https://launch.deepseektavern.com/)
@@ -17,23 +17,23 @@
 
 </div>
 
-## v3.2.12 · 启动稳定性与角色回复修复
+## v3.2.13 · 语音通话按钮可拖动
 
-[下载 Android APK](https://launch.deepseektavern.com/go/android_apk) · [Windows 与 macOS](https://launch.deepseektavern.com/download.html) · [手机端说明](https://launch.deepseektavern.com/mobile.html) · [发布说明与 SHA-256](https://github.com/leigegehaha01/sillytavernlauncher/releases/tag/v3.2.12)
+[下载 Android APK](https://launch.deepseektavern.com/go/android_apk) · [Windows 与 macOS](https://launch.deepseektavern.com/download.html) · [手机端说明](https://launch.deepseektavern.com/mobile.html) · [发布说明与 SHA-256](https://github.com/leigegehaha01/sillytavernlauncher/releases/tag/v3.2.13)
 
-本次保留「三羊开泰」新春开屏，修复 Android 启动或打开本地酒馆时的闪退、模型已连接但角色不回复，以及 Windows ARM64 读取角色图片时的异常退出。Mac 安装包现已包含与芯片架构匹配的 Node.js。
+本次仅更新内置[语音通话插件 v1.3.0](https://github.com/leigegehaha01/tavern-realtime-voice-chat/releases/tag/v1.3.0)。用手指或鼠标拖动「语音通话」悬浮按钮，把它放在不遮挡聊天内容的位置。轻点即可打开通话，刷新页面后仍会保留位置。应用内页面和外部浏览器分别记忆。
 
 <p align="center">
   <img src="assets/screenshots/mobile-splash.png" alt="Android 新春开屏" width="230" />
-  <img src="assets/screenshots/mobile-home.png" alt="Android v3.2.12 本机启动页" width="230" />
+  <img src="assets/screenshots/mobile-home.png" alt="Android 本机启动页" width="230" />
 </p>
 
 **从旧版升级**
 
 1. 备份角色、预设和聊天。关闭正在运行的本机酒馆，选择对应架构的安装包。Android 直接覆盖安装 APK，保留原应用数据。
 2. 启动本地 SillyTavern，等待显示「酒馆已启动」。第一次解压可能需要几分钟。
-3. 在「API 配置」或「API 连接」中选择模型并应用到 SillyTavern。复制未发送的草稿，刷新已打开的酒馆页面，再向角色发送一条消息。
-4. 收到回复后刷新页面，检查记录。若仍然没有回复，请查看本地日志中的生成错误，检查模型权限、余额和最大输出限制。反馈时请隐去 API Key 和账号信息。
+3. 刷新已经打开的酒馆页面，在聊天页拖动「语音通话」。需要复位时，打开通话设置，点击「恢复通话按钮到右下角」。
+4. 启动器会自动升级未修改的内置通话插件。Git 安装请从插件仓库更新。已编辑的文件和禁用状态会保留。
 
 ---
 
@@ -66,16 +66,16 @@
 
 ## 📥 下载安装
 
-> Android、Windows、macOS 当前版本为 **3.2.12**。iOS 仍提供 v3.0.0 自签包。[历史版本](https://github.com/leigegehaha01/sillytavernlauncher/releases) · [手机历史版本](https://launch.deepseektavern.com/mobile-history.html)
+> Android、Windows、macOS 当前版本为 **3.2.13**。iOS 仍提供 v3.0.0 自签包。[历史版本](https://github.com/leigegehaha01/sillytavernlauncher/releases) · [手机历史版本](https://launch.deepseektavern.com/mobile-history.html)
 
 | 平台 | 架构 | 文件 | 说明 |
 |---|---|---|---|
-| **Windows** | x64 | [Tavern-Deepseek-3.2.12-windows-x64-setup.exe](https://launch.deepseektavern.com/go/windows_x64) | 常规 Windows 10 / 11 电脑 |
-| **Windows** | ARM64 | [Tavern-Deepseek-3.2.12-windows-arm64-setup.exe](https://launch.deepseektavern.com/go/windows_arm64) | 骁龙等 ARM64 设备 |
-| **macOS** | Apple Silicon | [Tavern-Deepseek-3.2.12-macos-arm64.dmg](https://launch.deepseektavern.com/go/macos_arm64) | M 系列芯片 |
-| **macOS** | Intel | [Tavern-Deepseek-3.2.12-macos-x64.dmg](https://launch.deepseektavern.com/go/macos_x64) | Intel Mac |
-| **Android** | arm64-v8a | [Tavern-Deepseek-3.2.12-android-arm64.apk](https://launch.deepseektavern.com/go/android_apk) | 手机直接安装 |
-| **Android** | arm64-v8a | [Tavern-Deepseek-3.2.12-android-arm64.aab](https://launch.deepseektavern.com/go/android_aab) | 应用商店分发用 |
+| **Windows** | x64 | [Tavern-Deepseek-3.2.13-windows-x64-setup.exe](https://launch.deepseektavern.com/go/windows_x64) | 常规 Windows 10 / 11 电脑 |
+| **Windows** | ARM64 | [Tavern-Deepseek-3.2.13-windows-arm64-setup.exe](https://launch.deepseektavern.com/go/windows_arm64) | 骁龙等 ARM64 设备 |
+| **macOS** | Apple Silicon | [Tavern-Deepseek-3.2.13-macos-arm64.dmg](https://launch.deepseektavern.com/go/macos_arm64) | M 系列芯片 |
+| **macOS** | Intel | [Tavern-Deepseek-3.2.13-macos-x64.dmg](https://launch.deepseektavern.com/go/macos_x64) | Intel Mac |
+| **Android** | arm64-v8a | [Tavern-Deepseek-3.2.13-android-arm64.apk](https://launch.deepseektavern.com/go/android_apk) | 手机直接安装 |
+| **Android** | arm64-v8a | [Tavern-Deepseek-3.2.13-android-arm64.aab](https://launch.deepseektavern.com/go/android_aab) | 应用商店分发用 |
 | **iOS** | arm64 | [Tavern-Deepseek-3.0.0-ios-unsigned.ipa](https://launch.deepseektavern.com/go/ios_ipa) | v3.0.0，需自行签名 |
 
 - Windows 安装程序包含 WebView2 引导，未使用 Authenticode 签名。
@@ -96,7 +96,7 @@
 | 🧩 **常用插件** | 内置 11 个高人气 SillyTavern 扩展，一键下载安装（用户扩展 / 全局扩展）；「酒馆助手」随启动器内置并默认安装 |
 | 🕰️ **版本管理** | 内置版本 + GitHub 在线拉取 / 本地版本；切换版本后配置、角色卡、API 自动落到选中版本 |
 | 🧠 **预设上限统一** | 内置 ST 所有预设统一上下文 1M（1,000,000）、最大回复 2w（20,000），开启解锁上下文 |
-| 📱 **Android / iOS** | Android v3.2.12 可在手机本机运行 SillyTavern，支持应用内与外部浏览器打开、版本管理和应用内更新。iOS 下载为 v3.0.0 |
+| 📱 **Android / iOS** | Android v3.2.13 可在手机本机运行 SillyTavern，支持应用内与外部浏览器打开、版本管理和应用内更新。iOS 下载为 v3.0.0 |
 | 🏮 **新春开屏** | 桌面和 Android 共用「三羊开泰」主题，支持跳过 |
 
 ---
@@ -223,7 +223,7 @@
 ### 10. 手机版：免 Termux 手机本机运行 SillyTavern
 
 - **不需要 Termux**：Node.js 运行时 + SillyTavern 1.19.1 + 全部依赖已打包进 App，安装后点一下即可在手机本机启动，无需命令行、无需手动配置 Node / Git。
-- **Android v3.2.12** 在独立的 `:tavern` 前台服务中运行 nodejs-mobile 18.20.4。服务就绪后，可在应用内打开，也可在同一手机的浏览器访问 `http://127.0.0.1:11451`。切换 API 后请刷新已打开的页面。
+- **Android v3.2.13** 在独立的 `:tavern` 前台服务中运行 nodejs-mobile 18.20.4。服务就绪后，可在应用内打开，也可在同一手机的浏览器访问 `http://127.0.0.1:11451`。切换 API 后请刷新已打开的页面。
 - 启动中可以取消，运行中可在首页关闭并重新启动。系统回收网页进程后，请重新打开酒馆。短暂超时时启动器会再次检查服务状态。
 - 支持角色卡集市、资源管理、用户扩展、多 API 供应商、主题和本地版本切换。
 - **手机历史版本**：[`mobile-history.html`](https://launch.deepseektavern.com/mobile-history.html) 提供 **v3.1.1 手机端增强版**、v3.1.0 Beta 存档与 **v3.0.0 稳定版简化版 APK**（仅基础本机启动 / 单 API 快速配置 / 在线像素酒馆）；
@@ -289,7 +289,7 @@
 - 登录失效时会提示先重新登录像素酒馆账号；下载 / 导入前也会检查 SillyTavern 是否已初始化（请先启动一次本地 SillyTavern）。
 
 **8. 手机历史版本下载页**
-- 桌面官网与镜像站均提供 `mobile-history.html`：可下载 v3.1.1 手机端增强版、v3.1.0 Beta 存档、v3.0.0 稳定版简化版 APK（仅基础本机启动 / 单 API 快速配置 / 在线像素酒馆）与 iOS v3.0.0 未签名 IPA；最新 Android 下载链接统一指向 v3.2.12。
+- 桌面官网与镜像站均提供 `mobile-history.html`：可下载 v3.1.1 手机端增强版、v3.1.0 Beta 存档、v3.0.0 稳定版简化版 APK（仅基础本机启动 / 单 API 快速配置 / 在线像素酒馆）与 iOS v3.0.0 未签名 IPA；最新 Android 下载链接统一指向 v3.2.13。
 - 移动端推荐在线像素酒馆：点击「进入像素酒馆（在线）」直接打开新页面使用，功能与桌面一致。
 
 ### 11. 新春开屏与主题美化
@@ -364,6 +364,13 @@ open TavernMobile.xcodeproj
 ---
 
 ## 📜 更新历史
+
+### v3.2.13 — 2026-12-31 · 语音通话按钮可拖动
+
+- 用手指或鼠标拖动「语音通话」悬浮按钮即可移动，轻点打开通话。拖动松手不会触发通话。
+- 当前浏览器记住位置，横竖屏切换和窗口缩放时按钮保持可见。聚焦按钮后可用方向键移动，按 Home 复位。
+- 自动升级未修改的内置通话插件，保留 Git 安装、已修改的文件和禁用状态。语音输入插件保持原版。
+- [语音通话插件 v1.3.0](https://github.com/leigegehaha01/tavern-realtime-voice-chat/releases/tag/v1.3.0) · [启动器发布说明与 SHA-256](https://github.com/leigegehaha01/sillytavernlauncher/releases/tag/v3.2.13)
 
 ### v3.2.12 — 2026-12-31 · 启动稳定性与角色回复修复
 

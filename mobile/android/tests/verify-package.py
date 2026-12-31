@@ -39,6 +39,15 @@ def check_assets(read):
             if path.suffix == '.mjs':
                 syntax_check(data)
 
+    call = 'builtin-extensions/tavern-realtime-voice-chat/'
+    for name in ('manifest.json', 'index.js', 'lib.js', 'style.css', 'LICENSE', 'README.md'):
+        data = read(call + name)
+        require(data == (ASSETS / call / name).read_bytes(), 'Stale voice call file ' + name)
+        if name.endswith('.js'):
+            syntax_check(data)
+    require(read('voice-call-stock.json') == (ASSETS / 'voice-call-stock.json').read_bytes(),
+            'Missing voice call upgrade hashes')
+
     extension = 'builtin-extensions/JS-Slash-Runner/manifest.json'
     require(json.loads(read(extension))['auto_update'] is False,
             'Bundled extension cannot run git on Android')

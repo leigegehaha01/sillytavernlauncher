@@ -1562,7 +1562,7 @@
       return
     }
     if (!res.hasUpdate) {
-      if (manual) toast('当前已是最新版本 v' + (res.currentVersion || '3.2.12'))
+      if (manual) toast('当前已是最新版本 v' + (res.currentVersion || '3.2.13'))
       return
     }
     try {

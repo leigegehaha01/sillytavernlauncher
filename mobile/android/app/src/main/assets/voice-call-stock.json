@@ -1,0 +1,17 @@
+{
+  "1.1.0": {
+    "README.md": "02f8f0828ae23dc276436add96af7f1c54d3b518cdfcec66fe0b5c3ff71a22e7",
+    "index.js": "0c51112c720ed8034cdb7b0ecaee8be22f8bba076dc02132387c82da44b7c873",
+    "lib.js": "954276531693ca3ade8875ee89c0555f477d6acadf67ec8a932a6a5b4ce4393f",
+    "manifest.json": "34e83ce215af5afe502061de3bd3b8711c32dfafd83f8799253d61f2a8087ead",
+    "style.css": "93e3571d62fd50f5e051cb136596c28fba1594ad3d58ea19280368116cd23a1e"
+  },
+  "1.2.0": {
+    "LICENSE": "ca08689c5fa90f036c949c45af508e73035818f59c8f41c69cfdd94740f5dfd1",
+    "README.md": "5943793762fbf03f7b88e89bf84a1dd1395373d22ccf1180e10b3a4f9e79094c",
+    "index.js": "1f0da26f06a292d2d5ed698d30ea1ba15eac762a92075cb1a066597751325f03",
+    "lib.js": "954276531693ca3ade8875ee89c0555f477d6acadf67ec8a932a6a5b4ce4393f",
+    "manifest.json": "352906af6c1af84f6e27e4b800e20aff80bba5b2797abff9b217a0fac2a3242d",
+    "style.css": "87d761d64b3291efd89de2688fa67c15b5109a68779e818b2b56d62f02d6cdf2"
+  }
+}

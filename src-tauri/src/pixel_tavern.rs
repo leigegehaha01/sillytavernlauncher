@@ -2448,8 +2448,53 @@ fn copy_dir_recursive(src: &Path, dst: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// 默认安装随应用内置的扩展（目前内置「酒馆助手」JS-Slash-Runner）：
-/// 用户扩展目录中尚未安装时自动复制过去（已安装的不覆盖，保留用户配置/更新）
+// Only the bundled voice-call files from 3.2.4 and 3.2.5–3.2.12 qualify.
+// Preserve Git checkouts, disabled extensions, custom edits and newer versions.
+fn upgrade_bundled_voice_call(src: &Path, dst: &Path) -> std::io::Result<()> {
+    use sha2::{Digest, Sha256};
+    if dst.is_symlink() || dst.join(".git").exists() || dst.join("manifest.json.disable").exists() {
+        return Ok(());
+    }
+    let file = dst.join("manifest.json");
+    let meta = fs::symlink_metadata(&file)?;
+    if !meta.is_file() || meta.len() > 8192 {
+        return Ok(());
+    }
+    let manifest: Value = serde_json::from_slice(&fs::read(&file)?)?;
+    let stock: Value = serde_json::from_str(include_str!(
+        "../../mobile/android/app/src/main/assets/voice-call-stock.json"
+    ))?;
+    let Some(hashes) = manifest["version"].as_str().and_then(|v| stock.get(v)) else {
+        return Ok(());
+    };
+
+    // Validate the entire set before writing. A previous interrupted upgrade
+    // may already have copied some files. Write the manifest last for retries.
+    let mut changes = Vec::new();
+    for name in ["LICENSE", "README.md", "lib.js", "style.css", "index.js", "manifest.json"] {
+        let path = dst.join(name);
+        let new = fs::read_to_string(src.join(name))?;
+        let expected = hashes.get(name).and_then(Value::as_str);
+        match fs::symlink_metadata(&path) {
+            Ok(m) if m.is_file() && m.len() <= 512 * 1024 => {
+                let content = fs::read(&path)?;
+                if content == new.as_bytes() { continue; }
+                let digest = format!("{:x}", Sha256::digest(&content));
+                if Some(digest.as_str()) != expected { return Ok(()); }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound && expected.is_none() => {}
+            _ => return Ok(()),
+        }
+        changes.push((path, new));
+    }
+    for (path, new) in changes {
+        crate::ui_themes::write_text_atomic(&path, &new)?;
+    }
+    tracing::info!("已升级内置语音通话插件");
+    Ok(())
+}
+
+/// 默认安装内置扩展，保留已有的自定义文件与禁用状态。
 pub fn ensure_builtin_extensions(app: &AppHandle) {
     let Some(src_root) = builtin_extensions_dir(app) else { return };
     let Ok(entries) = fs::read_dir(&src_root) else { return };
@@ -2461,6 +2506,12 @@ pub fn ensure_builtin_extensions(app: &AppHandle) {
         if !src.join("manifest.json").exists() { continue; }
         let dst = dst_root.join(name);
         if dst.join("manifest.json").exists() {
+            if name == "tavern-realtime-voice-chat" {
+                if let Err(e) = upgrade_bundled_voice_call(&src, &dst) {
+                    tracing::warn!("升级语音通话插件失败: {}", e);
+                }
+                continue;
+            }
             // Previous releases shipped a ZIP without .git. Only migrate the
             // identical shipped manifest; leave Git installs/customizations alone.
             if name == "JS-Slash-Runner" && !dst.join(".git").exists() {

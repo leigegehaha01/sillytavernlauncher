@@ -985,7 +985,7 @@ public final class TavernManager {
         } catch (IOException e) { Log.w(TAG, "writeUtf8File failed", e); }
     }
 
-    private static String readAssetUtf8(Context ctx, String path) {
+    static String readAssetUtf8(Context ctx, String path) {
         try (InputStream in = ctx.getAssets().open(path); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             byte[] buf = new byte[8192];
             int n;

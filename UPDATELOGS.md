@@ -6,6 +6,15 @@
 
 ---
 
+## [3.2.13] - 2026-12-31
+
+### 新增
+
+- 用手指或鼠标拖动「语音通话」悬浮按钮即可移动，轻点打开通话。拖动松手不会触发通话。
+- 当前浏览器记住位置，横竖屏切换和窗口缩放时按钮保持可见。聚焦按钮后可用方向键移动，按 Home 复位。
+- 自动升级未修改的内置通话插件，保留 Git 安装、已修改的文件和禁用状态。语音输入插件保持原版。
+- [语音通话插件 v1.3.0](https://github.com/leigegehaha01/tavern-realtime-voice-chat/releases/tag/v1.3.0) · [启动器发布说明与 SHA-256](https://github.com/leigegehaha01/sillytavernlauncher/releases/tag/v3.2.13)
+
 ## [3.2.12] - 2026-12-31
 
 ### 修复

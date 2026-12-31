@@ -108,12 +108,132 @@ function saveSettings() {
 
 /* ─────────────── 通话界面（微信通话风格） ─────────────── */
 
+/* Each browser has its own layout. Save fractions of the available space,
+ * not pixels or a position shared across the user's devices. */
+function bindCallButton(fab, reset) {
+  const key = EXT + ':fab-position';
+  let position = null;
+  let drag = null;
+  let blockClick = false;
+  try {
+    const p = JSON.parse(localStorage.getItem(key));
+    if (p && [p.x, p.y].every(n => Number.isFinite(n) && n >= 0 && n <= 1)) position = p;
+  } catch (_) {} // Storage may be disabled.
+
+  function bounds() {
+    const vv = window.visualViewport;
+    const style = getComputedStyle(fab);
+    const px = name => parseFloat(style.getPropertyValue('--trv-' + name)) || 0;
+    const { width, height } = fab.getBoundingClientRect();
+    const left = (vv?.offsetLeft || 0) + px('safe-left') + 8;
+    const top = (vv?.offsetTop || 0) + px('safe-top') + 8;
+    const right = (vv?.offsetLeft || 0) + (vv?.width || document.documentElement.clientWidth) - width;
+    const bottom = (vv?.offsetTop || 0) + (vv?.height || document.documentElement.clientHeight) - height;
+    return {
+      left, top,
+      w: Math.max(0, right - px('safe-right') - 8 - left),
+      h: Math.max(0, bottom - px('safe-bottom') - 8 - top),
+      defaultX: right - px('default-right'), defaultY: bottom - px('default-bottom'),
+    };
+  }
+  function place(b, x, y) {
+    fab.style.left = clamp(x, b.left, b.left + b.w) + 'px';
+    fab.style.top = clamp(y, b.top, b.top + b.h) + 'px';
+  }
+  function layout() {
+    const b = bounds();
+    if (drag) drag.bounds = b;
+    if (drag?.moved) place(b, drag.x, drag.y);
+    else if (position) place(b, b.left + position.x * b.w, b.top + position.y * b.h);
+    else place(b, b.defaultX, b.defaultY);
+  }
+  function save(b, x, y) {
+    position = {
+      x: b.w ? clamp((x - b.left) / b.w, 0, 1) : position?.x ?? 1,
+      y: b.h ? clamp((y - b.top) / b.h, 0, 1) : position?.y ?? 1,
+    };
+    try { localStorage.setItem(key, JSON.stringify(position)); } catch (_) {}
+    layout();
+  }
+  function restore() {
+    position = null;
+    try { localStorage.removeItem(key); } catch (_) {}
+    layout();
+  }
+
+  function move(e) {
+    if (!drag || drag.id !== e.pointerId) return;
+    const dx = e.clientX - drag.startX, dy = e.clientY - drag.startY;
+    if (!drag.moved && Math.hypot(dx, dy) < 7) return;
+    drag.moved = blockClick = true;
+    fab.classList.add('trv-moving');
+    drag.x = drag.left + dx;
+    drag.y = drag.top + dy;
+    place(drag.bounds, drag.x, drag.y);
+  }
+  function finish(e) {
+    if (!drag || (e.pointerId != null && drag.id !== e.pointerId)) return;
+    if (e.type === 'pointerup') move(e);
+    const d = drag;
+    drag = null;
+    window.removeEventListener('pointermove', move, true);
+    window.removeEventListener('pointerup', finish, true);
+    window.removeEventListener('pointercancel', finish, true);
+    window.removeEventListener('blur', finish);
+    fab.classList.remove('trv-moving');
+    try { fab.releasePointerCapture(d.id); } catch (_) {}
+    if (e.type === 'pointerup' && d.moved) save(d.bounds, d.x, d.y);
+    else if (d.moved) layout(); // An interrupted gesture leaves the saved position intact.
+  }
+  fab.addEventListener('pointerdown', e => {
+    if (drag || !e.isPrimary || e.button !== 0) return;
+    blockClick = false;
+    const { left, top } = fab.getBoundingClientRect();
+    drag = { id: e.pointerId, startX: e.clientX, startY: e.clientY, left, top, bounds: bounds() };
+    try { fab.setPointerCapture(e.pointerId); } catch (_) {}
+    window.addEventListener('pointermove', move, true);
+    window.addEventListener('pointerup', finish, true);
+    window.addEventListener('pointercancel', finish, true);
+    window.addEventListener('blur', finish);
+  });
+  fab.addEventListener('lostpointercapture', finish);
+  fab.addEventListener('click', e => {
+    // A keyboard or assistive activation has no preceding pointerdown.
+    if (blockClick && e.detail !== 0) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    openOverlay();
+  });
+  fab.addEventListener('keydown', e => {
+    if (drag || e.altKey || e.ctrlKey || e.metaKey) return;
+    const deltas = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    if (e.key !== 'Home' && !Object.hasOwn(deltas, e.key)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.key === 'Home') return restore();
+    const [dx, dy] = deltas[e.key];
+    const rect = fab.getBoundingClientRect();
+    save(bounds(), rect.left + dx * 12, rect.top + dy * 12);
+  });
+  reset.addEventListener('click', restore);
+  fab.style.right = fab.style.bottom = 'auto';
+  window.addEventListener('resize', layout);
+  window.visualViewport?.addEventListener('resize', layout);
+  window.visualViewport?.addEventListener('scroll', layout);
+  if (window.ResizeObserver) new ResizeObserver(layout).observe(fab);
+  layout();
+}
+
 function buildUI() {
   if (document.getElementById('trv-call')) return;
   const fab = document.createElement('button');
   fab.id = 'trv-fab';
   fab.type = 'button';
-  fab.title = '语音通话（按住说话）';
+  fab.title = '点击打开语音通话，拖动可移动位置。聚焦后用方向键移动，Home 键复位';
+  fab.setAttribute('aria-label', '语音通话');
+  fab.setAttribute('aria-keyshortcuts', 'ArrowUp ArrowDown ArrowLeft ArrowRight Home');
   fab.innerHTML = '<span class="trv-fab-ico">📞</span><span>语音通话</span>';
   document.body.appendChild(fab);
 
@@ -225,6 +345,7 @@ function buildUI() {
         <input id="trv-breeze-speed" type="range" min="0.6" max="1.5" step="0.05">
         <label for="trv-breeze-key">酒馆专属大模型 API Key（备用）</label>
         <input id="trv-breeze-key" class="text_pole" type="password" placeholder="已登录启动器时自动使用酒馆密钥，可留空" autocomplete="off">
+        <button type="button" id="trv-fab-reset">恢复通话按钮到右下角</button>
         <div class="trv-sheet-info">ASR 可自由选择：酒馆专属大模型 <code>tavern-asr</code>、自定义 OpenAI 兼容接口（自填 Base URL / API Key / 模型名）、酒馆本地 Whisper。TTS 默认 <code>tavern-tts-breeze</code>，支持填写其他 Breeze 模型名。使用自定义 ASR 时无需像素酒馆账号或启动器。录音文字会自动填入酒馆聊天；如提示麦克风无声，请切换麦克风设备或再试一次（会自动启用兼容录音模式）。</div>
       </div>
     </div>`;
@@ -285,7 +406,7 @@ function buildUI() {
   applyCaptionHeight(settings.captionHeight || DEFAULTS.captionHeight);
 
   // 事件
-  fab.addEventListener('click', openOverlay);
+  bindCallButton(fab, overlay.querySelector('#trv-fab-reset'));
   overlay.querySelector('#trv-call-min').addEventListener('click', closeOverlay);
   overlay.querySelector('#trv-pc-cancel').addEventListener('click', closeOverlay);
   overlay.querySelector('#trv-pc-start').addEventListener('click', startCall);

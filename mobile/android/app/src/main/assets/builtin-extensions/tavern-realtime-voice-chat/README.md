@@ -3,11 +3,11 @@
 # 📞 语音通话 · Realtime Voice Call
 
 **微信通话式 SillyTavern 实时语音对话扩展（SillyTavern Realtime Voice Chat Plugin）**：点击悬浮按钮接通电话，**按住说话、松开自动发送**，角色用 **Tavern Breeze 实时语音**边生成边回答。  
-支持实时字幕、通话计时、按压打断、字幕框拖动放大；默认 ASR = `tavern-asr`，默认 TTS = `tavern-tts-breeze`。
+悬浮按钮可拖动并记住位置。支持实时字幕、通话计时、按压打断与字幕框拖动放大。默认 ASR = `tavern-asr`，默认 TTS = `tavern-tts-breeze`。
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![SillyTavern](https://img.shields.io/badge/SillyTavern-1.19.x-7c3aed)](https://github.com/SillyTavern/SillyTavern)
-[![Version](https://img.shields.io/badge/version-1.1.0-e5b65b)](https://github.com/leigegehaha01/tavern-realtime-voice-chat/releases)
+[![Version](https://img.shields.io/badge/version-1.3.0-e5b65b)](https://github.com/leigegehaha01/tavern-realtime-voice-chat/releases)
 [![Tavern Launcher](https://img.shields.io/badge/酒馆一键启动器-官网-e5b65b)](https://launch.deepseektavern.com/)
 [![Pixel Tavern](https://img.shields.io/badge/像素酒馆-在线注册-07c160)](https://chat.xstavern.com/)
 [![Tavern API](https://img.shields.io/badge/酒馆专属大模型-deepseektavern.com-2563eb)](https://deepseektavern.com/)
@@ -22,7 +22,7 @@
 
 **语音通话（Realtime Voice Call）** 是一个开源的 SillyTavern 扩展，把和角色的对话变成**类似微信电话的实时语音通话体验**：
 
-- 点击页面右下角「📞 语音通话」→ 进入微信电话式全屏通话界面
+- 点击「📞 语音通话」悬浮按钮（默认在右下角）→ 进入微信电话式全屏通话界面
 - **按住绿色大按钮说话，松开即发送**，角色用语音实时回答
 - 回答过程中可以再次按住按钮**打断角色**，直接说下一句
 - 角色回复文字同时保存到酒馆聊天记录，并在通话界面实时显示字幕
@@ -105,12 +105,20 @@
 ## 🎯 使用方法
 
 1. 在酒馆打开任意角色聊天
-2. 点击页面右下角悬浮按钮 **📞 语音通话**
+2. 轻点 **📞 语音通话** 悬浮按钮（初始位置在右下角）
 3. 在接通页点击绿色 **开始通话**（会开始计时并预热 Breeze 实时语音会话）
 4. **按住**下方绿色大按钮说话，**松开**自动识别并发送
 5. 角色文字回复会实时显示在字幕框，同时角色语音开始朗读
 6. 回答期间再次按住按钮可以**打断并说下一句**
 7. 点击红色 **挂断** 结束通话；文字记录已自动保存在酒馆聊天中
+
+### 移动语音通话按钮
+
+从 v1.3.0 起，用手指按住按钮滑动，或用鼠标左键拖到顺手的位置。松开后按钮会停在原地，拖动不会发起通话。轻点仍然打开通话界面。
+
+- 当前浏览器在本地记住位置。刷新页面后自动恢复，切换横竖屏或调整窗口时会保持在可见区域。应用内页面和外部浏览器可各自摆放。
+- 想放回右下角，可在通话中的「设置」里点击「恢复通话按钮到右下角」。
+- 键盘用户可按 Tab 聚焦按钮，使用方向键移动，Home 复位，Enter 或空格打开通话界面。
 
 ### 通话界面说明
 
@@ -191,7 +199,7 @@ WebSocket：turn.start → text.append → text.flush → turn.end
 
 如果你想使用自己的 ASR 模型，而不是酒馆专属大模型的 `tavern-asr`，无需任何像素酒馆账号或酒馆一键启动器：
 
-1. 打开角色聊天页右下角「📞 语音通话」→ 点击 **开始通话** → 点击 **⚙ 设置**
+1. 在角色聊天页打开「📞 语音通话」→ 点击 **开始通话** → 点击 **⚙ 设置**
 2. 找到「**ASR 来源（可自定义模型）**」下拉框，选择 **自定义 OpenAI 兼容 ASR（自己填接口与模型）**
 3. 填写：
    - **ASR 接口地址（Base URL）**：例如 `https://api.openai.com/v1`，或你的自建 ASR / 中转服务地址
@@ -236,7 +244,7 @@ WebSocket：turn.start → text.append → text.flush → turn.end
 | 酒馆一键启动器桌面端（Windows / macOS） | ✅ v3.2.4+ 内置默认安装，含服务端代理与麦克风权限 |
 | 酒馆一键启动器 Android 版 | ✅ v3.2.4+ 内置默认安装，已适配触摸按住说话与麦克风授权 |
 | Chrome / Edge / Safari | ✅ 支持 MediaRecorder、WebAudio、WebSocket |
-| 手机浏览器 / 手机端布局 | ✅ 全屏通话界面已做移动端适配与触摸拖动字幕框 |
+| 手机浏览器 / 手机端布局 | ✅ 全屏通话界面支持移动悬浮按钮与调整字幕框高度 |
 
 ---
 

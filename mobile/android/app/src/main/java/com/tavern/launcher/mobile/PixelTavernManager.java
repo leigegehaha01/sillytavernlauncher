@@ -1422,7 +1422,40 @@ public final class PixelTavernManager {
 
     // ───────────────────────── 内置扩展（默认安装） ─────────────────────────
 
-    /** 默认安装随 APK 内置的扩展（酒馆助手 JS-Slash-Runner）：用户扩展目录尚未安装时自动复制过去（已安装的不覆盖） */
+    // Upgrade only unmodified voice-call copies from the launcher. Git checkouts,
+    // disabled extensions, partial installs and user-edited files stay untouched.
+    private static void upgradeBundledVoiceCall(File dir) throws Exception {
+        if (!dir.getCanonicalFile().equals(new File(dir.getParentFile().getCanonicalFile(), dir.getName()))
+                || new File(dir, ".git").exists() || new File(dir, "manifest.json.disable").exists()) return;
+        File mf = new File(dir, "manifest.json");
+        if (!mf.isFile() || mf.length() > 8192 || !mf.getCanonicalFile().equals(new File(dir.getCanonicalFile(), mf.getName()))) return;
+        String version = new JSONObject(readFile(mf)).optString("version");
+        JSONObject stock = new JSONObject(TavernManager.readAssetUtf8(appContext, "voice-call-stock.json"));
+        JSONObject hashes = stock.optJSONObject(version);
+        if (hashes == null) return;
+
+        // Validate every file first. Accept already copied files for retries
+        // after an interrupted upgrade and commit the manifest last.
+        LinkedHashMap<File, String> changes = new LinkedHashMap<>();
+        for (String name : new String[]{"LICENSE", "README.md", "lib.js", "style.css", "index.js", "manifest.json"}) {
+            File file = new File(dir, name);
+            if (!file.getCanonicalFile().equals(new File(dir.getCanonicalFile(), name))) return;
+            String content = TavernManager.readAssetUtf8(appContext, "builtin-extensions/" + dir.getName() + "/" + name);
+            if (content == null || content.isEmpty()) return;
+            if (file.exists()) {
+                if (!file.isFile() || file.length() > 512 * 1024) return;
+                if (content.equals(readFile(file))) continue;
+                if (!TavernManager.sha256File(file).equals(hashes.optString(name))) return;
+            } else if (hashes.has(name)) return;
+            changes.put(file, content);
+        }
+        for (Map.Entry<File, String> change : changes.entrySet()) {
+            writeFileAtomic(change.getKey(), change.getValue());
+        }
+        Log.i("PixelTavern", "已升级内置语音通话插件");
+    }
+
+    /** 首次安装内置扩展。仅语音通话有专用的旧版升级路径。 */
     public static void ensureBuiltinExtensions() {
         if (appContext == null) return;
         try {
@@ -1431,6 +1464,11 @@ public final class PixelTavernManager {
             for (String name : names) {
                 if (name == null || name.isEmpty()) continue;
                 File dest = new File(userExtensionsDir(), name);
+                if ("tavern-realtime-voice-chat".equals(name) && dest.exists()) {
+                    try { upgradeBundledVoiceCall(dest); }
+                    catch (Exception e) { Log.w("PixelTavern", "升级语音通话插件失败", e); }
+                    continue;
+                }
                 if (new File(dest, "manifest.json").isFile()) continue;
                 File staging = new File(userExtensionsDir(), ".installing-" + name);
                 deleteTree(staging);
