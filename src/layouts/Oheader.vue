@@ -121,7 +121,7 @@ const minimize = async () => {
           </button>
         </div>
       </div>
-      <!-- 圣诞彩灯挂饰 -->
+      <!-- 新春挂饰 -->
       <div class="spring-garland" aria-hidden="true"></div>
     </header>
 
