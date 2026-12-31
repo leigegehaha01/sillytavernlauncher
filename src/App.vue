@@ -39,9 +39,8 @@ const isDeepTavern = computed(() => route.path === '/deep-tavern')
 // 浏览器降级：非 Tauri 环境跳过原生 API
 const isTauri = !!(window as any).__TAURI_INTERNALS__
 
-// 迎新春活动：2027 年 1 月 1 日生效，至正月十五（2 月 20 日）结束
-const springFestivalActive = Date.now() >= new Date('2027-01-01T00:00:00+08:00').getTime()
-  && Date.now() <= new Date('2027-02-20T23:59:59+08:00').getTime()
+// 迎新春活动：首屏与装饰随 v3.2.9 发布即显示，折扣 2027 年 1 月 1 日生效，至正月十五（2 月 20 日）结束
+const springFestivalActive = Date.now() <= new Date('2027-02-20T23:59:59+08:00').getTime()
 
 // === 羊年新春特别版：迎新春首屏动画（活动至正月十五 / 2 月 20 日） ===
 const showSpringSplash = ref(true)

@@ -177,11 +177,27 @@ function draw(t){
  txt('单笔充值，按满足的最高档位打折',0,1040,24,'#ffd8b3',500)
 }
 
-  let raf = 0, stopped = false
+  let raf = 0, stopped = false, skipFired = false
   const onGo = () => { if (onRecharge) onRecharge() }
-  const onSkipClick = () => { if (onSkip) onSkip() }
+  // 点击 / 触摸画面任意位置（「立即充值」按钮除外）即可跳过；
+  // 同时监听 pointerdown 与 touchstart，兼容旧版 Android WebView，且不依赖 click 的合成延迟。
+  const fireSkip = () => {
+    if (skipFired) return
+    skipFired = true
+    if (onSkip) onSkip()
+  }
+  const onSkipTap = (e) => { if (e && e.stopPropagation) e.stopPropagation(); fireSkip() }
+  const onCanvasTap = () => fireSkip()
   if (go) go.addEventListener('click', onGo)
-  if (skip) skip.addEventListener('click', onSkipClick)
+  if (skip) {
+    skip.addEventListener('click', onSkipTap)
+    skip.addEventListener('pointerdown', onSkipTap)
+    skip.addEventListener('touchstart', onSkipTap, { passive: true })
+  }
+  if (canvas) {
+    canvas.addEventListener('pointerdown', onCanvasTap)
+    canvas.addEventListener('touchstart', onCanvasTap, { passive: true })
+  }
   window.addEventListener('resize', resize)
   resize()
   const loop = (n) => {
@@ -196,7 +212,15 @@ function draw(t){
       cancelAnimationFrame(raf)
       window.removeEventListener('resize', resize)
       if (go) go.removeEventListener('click', onGo)
-      if (skip) skip.removeEventListener('click', onSkipClick)
+      if (skip) {
+        skip.removeEventListener('click', onSkipTap)
+        skip.removeEventListener('pointerdown', onSkipTap)
+        skip.removeEventListener('touchstart', onSkipTap)
+      }
+      if (canvas) {
+        canvas.removeEventListener('pointerdown', onCanvasTap)
+        canvas.removeEventListener('touchstart', onCanvasTap)
+      }
     },
   }
 }

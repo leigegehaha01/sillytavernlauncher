@@ -4,9 +4,13 @@
 .sf-splash button { position: absolute; cursor: pointer; font: inherit; color: #ffe5ac; background: none; border: 0; padding: 0; }
 .sf-splash button:focus-visible { outline: 2px solid #fff; }
 .sf-splash .sf-skip {
-  right: 1.6%; top: max(1%, env(safe-area-inset-top));
-  padding: 7px 11px; font-size: 14px; border-radius: 4px;
-  background: #280d2088; border: 1px solid #ffde9944;
+  right: 16px;
+  top: 12px; /* 旧内核兜底 */
+  top: max(12px, calc(env(safe-area-inset-top) + 8px));
+  min-width: 44px; min-height: 44px;
+  padding: 10px 16px; font-size: 15px; border-radius: 6px;
+  background: #280d20cc; border: 1px solid #ffde9966;
+  z-index: 2; touch-action: manipulation;
 }
 .sf-fade-enter-active, .sf-fade-leave-active { transition: opacity .45s ease; }
 .sf-fade-enter-from, .sf-fade-leave-to { opacity: 0; }

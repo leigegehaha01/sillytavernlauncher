@@ -3,8 +3,7 @@
 
   const isAndroid = !!window.AndroidBridge
   const isIOS = !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.tavern)
-  const springFestivalActive = Date.now() >= new Date('2027-01-01T00:00:00+08:00').getTime()
-  && Date.now() <= new Date('2027-02-20T23:59:59+08:00').getTime()
+  const springFestivalActive = Date.now() <= new Date('2027-02-20T23:59:59+08:00').getTime()
   const iosPending = new Map()
   let iosSeq = 1
   const androidPending = new Map()
