@@ -85,17 +85,13 @@ const minimize = async () => {
           <div class="w-8 h-8 rounded-lg flex items-center justify-center overflow-hidden shadow-md" style="box-shadow: 0 0 12px rgba(230, 180, 34, 0.2);">
             <img :src="config.appIcon" alt="Tavern Deepseek" class="w-full h-full object-cover" />
           </div>
-          <!-- 圣诞帽 -->
-          <span class="santa-hat" aria-hidden="true">
-            <i class="hat-body"></i>
-            <i class="hat-brim"></i>
-            <i class="hat-pom"></i>
-          </span>
+          <!-- 新春福字 -->
+          <span class="spring-fu-badge" aria-hidden="true">福</span>
         </div>
         <div class="flex flex-col leading-none min-w-0">
           <span class="text-sm tracking-wider text-parchment-200 flex items-center gap-1.5" style="font-family: Georgia, 'Times New Roman', serif; text-shadow: 0 0 8px rgba(230, 180, 34, 0.15);">
             {{ locale === 'zh-CN' ? 'Tavern Deepseek' : 'Tavern Deepseek' }}
-            <span class="xmas-pill">🎄 圣诞特别版</span>
+            <span class="spring-pill">🐑 羊年新春特别版 · 三羊开泰</span>
           </span>
           <span class="text-[10px] text-parchment-600 tracking-widest" style="color: #9e7a5c;">
             {{ locale === 'zh-CN' ? '酒馆启动器 v' : 'Launcher v' }}{{ config.appVersion }}
@@ -126,14 +122,14 @@ const minimize = async () => {
         </div>
       </div>
       <!-- 圣诞彩灯挂饰 -->
-      <div class="xmas-garland" aria-hidden="true"></div>
+      <div class="spring-garland" aria-hidden="true"></div>
     </header>
 
     <!-- 2. Body (Sidebar & Content) -->
     <div class="flex flex-1 overflow-hidden relative">
       <!-- Sidebar - Medieval Tavern Navigation -->
       <aside
-        class="xmas-sidebar w-24 shrink-0 flex flex-col justify-between py-5 z-50"
+        class="spring-sidebar w-24 shrink-0 flex flex-col justify-between py-5 z-50"
         style="background: #1a1410; border-right: 1px solid rgba(180, 140, 100, 0.12);"
       >
         <!-- Sidebar: 1-8 Top, 9-10 Bottom -->
@@ -254,12 +250,12 @@ const minimize = async () => {
       <!-- Main Content -->
       <main class="flex-1 relative overflow-y-auto z-10" style="background: transparent;">
         <div class="max-w-6xl mx-auto px-6 py-10 pb-24 h-full relative z-10">
-          <!-- 圣诞特别版顶部装饰条 -->
-          <div class="xmas-festive-banner" role="note">
-            <span>🎄</span>
-            <span>Merry Christmas · <b>Tavern Deepseek 圣诞特别版</b></span>
-            <span class="xmas-banner-dim">愿你的酒馆温暖一冬</span>
-            <span>🎁</span>
+          <!-- 羊年新春特别版顶部装饰条 -->
+          <div class="spring-festive-banner" role="note">
+            <span>🧧</span>
+            <span><b>Tavern Deepseek 羊年新春特别版</b> · 三羊开泰</span>
+            <span class="spring-banner-dim">愿你的酒馆新春大吉</span>
+            <span>🐑</span>
           </div>
           <slot></slot>
         </div>

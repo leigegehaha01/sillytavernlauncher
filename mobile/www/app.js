@@ -3,6 +3,8 @@
 
   const isAndroid = !!window.AndroidBridge
   const isIOS = !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.tavern)
+  const springFestivalActive = Date.now() >= new Date('2027-01-01T00:00:00+08:00').getTime()
+  && Date.now() <= new Date('2027-02-20T23:59:59+08:00').getTime()
   const iosPending = new Map()
   let iosSeq = 1
   const androidPending = new Map()
@@ -1923,24 +1925,38 @@
       switchTab(b.getAttribute('data-goto'))
     }))
     const marquee = $('marqueeBar')
+    if (!springFestivalActive && marquee) marquee.classList.add('hidden')
     if (marquee) marquee.addEventListener('click', async () => {
       const res = await callNative('openPixelTavern', { mode: 'inapp' })
       if (res && res.ok === false) { toast(res.error || '打开失败'); }
     })
     // Splash
-    const splash = $('xmasSplash')
+    const splash = springFestivalActive ? $('springSplash') : null
     if (splash) {
       let splashClosed = false
+      let splashApi = null
       const closeSplash = () => {
         if (splashClosed) return
         splashClosed = true
-        splash.classList.add('xs-leave')
+        if (splashApi) splashApi.stop()
+        splash.classList.add('sf-leave')
         setTimeout(() => { if (splash.parentNode) splash.parentNode.removeChild(splash) }, 420)
       }
-      splash.addEventListener('click', closeSplash)
-      const skip = $('btnSkipSplash')
-      if (skip) skip.addEventListener('click', e => { e.stopPropagation(); closeSplash() })
-      setTimeout(closeSplash, 3400)
+      if (typeof window.startSpringSplash === 'function') {
+        splashApi = window.startSpringSplash({
+          canvas: $('springSplashCanvas'),
+          go: $('btnSpringRecharge'),
+          skip: $('btnSkipSplash'),
+          onRecharge: () => {
+            closeSplash()
+            if (typeof openRechargeModal === 'function') openRechargeModal()
+          },
+          onSkip: closeSplash,
+        })
+      } else {
+        splash.addEventListener('click', closeSplash)
+      }
+      setTimeout(closeSplash, 6000)
     }
 
     // launch

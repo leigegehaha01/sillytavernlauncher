@@ -6,33 +6,20 @@
   <meta name="theme-color" content="#120c08" />
   <title>酒馆一键启动器 Tavern Launcher · 移动版</title>
   <link rel="stylesheet" href="style.css" />
-  <link rel="stylesheet" href="xmas-splash.css" />
+  <link rel="stylesheet" href="spring-festival-splash.css" />
 </head>
 <body>
   <div class="bg-glow"></div>
-  <div class="snow" aria-hidden="true"></div>
+  <div class="sf-decor" aria-hidden="true">
+    <div class="sf-decor-lanterns"><i></i><i></i><i></i><i></i></div>
+    <div class="sf-decor-fireworks"><i></i><i></i><i></i></div>
+    <div class="sf-decor-sheep"><span>🐑</span><span>🐑</span><span>🐑</span><b>三羊开泰</b></div>
+  </div>
 
-  <div class="xs-splash" id="xmasSplash" role="status" aria-live="polite" aria-label="酒馆启动器正在打开">
-    <div class="xs-sky" aria-hidden="true"></div>
-    <div class="xs-land" aria-hidden="true"><i class="xs-lights"></i></div>
-    <div class="xs-snow" aria-hidden="true"></div>
-    <div class="xs-logo">
-      <div class="xs-logo-badge">
-        <img src="logo.png" alt="酒馆一键启动器" />
-        <span class="xs-mini-hat" aria-hidden="true"><i class="hat-body"></i><i class="hat-brim"></i><i class="hat-pom"></i></span>
-      </div>
-      <h1 class="xs-title">酒馆启动器</h1>
-      <p class="xs-subtitle"><span>🎄</span> 联合像素酒馆 <span>🎁</span></p>
-    </div>
-    <div class="xs-gift" aria-hidden="true">
-      <i class="xs-light"></i><i class="xs-confetti"></i><i class="xs-star"></i><i class="xs-box"></i><i class="xs-lid"></i>
-    </div>
-    <div class="xs-offer">
-      <strong>专属折扣 · 双 12 限时充值活动</strong>
-      <time>像素酒馆充值 200 享 8.5 折，充值 500 享 8 折，充值 1000 及以上享 7.5 折<br/>活动限时，12 月结束后恢复原价</time>
-    </div>
-    <div class="xs-status"><span>正在打开酒馆启动器…</span></div>
-    <button class="xs-skip" type="button" id="btnSkipSplash">点击跳过 ›</button>
+  <div class="sf-splash" id="springSplash" role="status" aria-live="polite">
+    <canvas id="springSplashCanvas" aria-label="酒馆启动器，羊年迎新春，三羊开泰。2027 年 1 月 1 日至 2 月 20 日，单笔充值满 500 享 9 折，满 1000 享 8.5 折，满 2000 享 7.5 折。"></canvas>
+    <button id="btnSpringRecharge" class="sf-go" type="button" aria-label="立即充值"></button>
+    <button id="btnSkipSplash" class="sf-skip" type="button">跳过 »</button>
   </div>
 
   <header class="topbar" id="topbar">
@@ -41,16 +28,16 @@
     </div>
     <div class="brand-text">
       <div class="brand-title">酒馆一键启动器</div>
-      <div class="brand-sub">Tavern Launcher · 移动版 <span class="ver">v3.2.8</span></div>
+      <div class="brand-sub">Tavern Launcher · 移动版 <span class="ver">v3.2.9</span></div>
     </div>
-    <span class="xmas-pill">🎄 圣诞特别版</span>
+    <span class="spring-pill">🐑 羊年新春特别版 · 三羊开泰</span>
     <span class="st-running-pill hidden" id="stRunningPill"><i></i>酒馆已启动</span>
   </header>
 
   <div class="marquee-bar" id="marqueeBar" role="button" aria-label="像素酒馆双十二充值活动">
     <div class="marquee-track">
-      <span>🎉 像素酒馆双十二充值活动：充值 200 享 8.5 折 · 充值 500 享 8 折 · 充值 1000 及以上享 7.5 折！活动限时，12 月结束后恢复原价 · 点击进入像素酒馆 →</span>
-      <span aria-hidden="true">🎉 像素酒馆双十二充值活动：充值 200 享 8.5 折 · 充值 500 享 8 折 · 充值 1000 及以上享 7.5 折！活动限时，12 月结束后恢复原价 · 点击进入像素酒馆 →</span>
+      <span>🧧 迎新春充值活动：2027 年 1 月 1 日生效 · 充值 500 以上 9 折 · 1000 以上 8.5 折 · 2000 以上 7.5 折！多充值多打折哦 · 活动至正月十五（2 月 20 日） · 点击进入像素酒馆 →</span>
+      <span aria-hidden="true">🧧 迎新春充值活动：2027 年 1 月 1 日生效 · 充值 500 以上 9 折 · 1000 以上 8.5 折 · 2000 以上 7.5 折！多充值多打折哦 · 活动至正月十五（2 月 20 日） · 点击进入像素酒馆 →</span>
     </div>
   </div>
 
@@ -159,7 +146,7 @@
         <button id="btnCheckAppUpdate" class="btn btn-ghost btn-sm">↻ 检查应用更新</button>
         <button id="btnExit" class="btn btn-danger-ghost">退出应用</button>
       </div>
-      <div class="footer-note">酒馆一键启动器 Tavern Launcher · 移动版 v3.2.8 · 🎄 圣诞特别版</div>
+      <div class="footer-note">酒馆一键启动器 Tavern Launcher · 移动版 v3.2.9 · 🐑 羊年新春特别版</div>
     </section>
 
     <!-- ============ Tab 2: 角色卡集市 ============ -->
@@ -646,6 +633,7 @@
   </div>
 
   <div id="toast" class="toast"></div>
+  <script src="spring-festival-splash.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

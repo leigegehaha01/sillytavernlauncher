@@ -735,3 +735,14 @@ select option {
 .xmas-festive-banner .xmas-banner-dim {
   color: #d9b98f;
 }
+
+/* === 羊年新春特别版装饰（替换圣诞元素） === */
+.spring-fu-badge { position: absolute; top: -11px; right: -11px; width: 27px; height: 27px; display: grid; place-items: center; border-radius: 7px; background: #c21f1f; border: 2px solid #ffd66b; color: #ffe9a6; font-size: 15px; font-weight: 900; transform: rotate(8deg); box-shadow: 0 3px 0 #6d0a0a; z-index: 5; pointer-events: none; }
+.spring-pill { display: inline-flex; align-items: center; gap: 2px; font-size: 9px; line-height: 1; padding: 2px 7px; border-radius: 999px; background: linear-gradient(90deg, #8f1010, #c21f1f 50%, #8f1010); color: #ffe7a0; border: 1px solid rgba(255,214,107,.7); letter-spacing: .02em; box-shadow: 0 0 8px rgba(255,190,90,.3); white-space: nowrap; font-weight: 700; animation: spring-pill-glow 2.8s ease-in-out infinite; }
+@keyframes spring-pill-glow { 0%,100% { box-shadow: 0 0 6px rgba(255,190,90,.22); } 50% { box-shadow: 0 0 13px rgba(255,190,90,.55); } }
+.spring-garland { position: absolute; left: 0; right: 0; bottom: 0; height: 12px; pointer-events: none; z-index: 2; background: linear-gradient(90deg, transparent, rgba(194,31,31,.9) 8%, rgba(194,31,31,.9) 92%, transparent) center 0 / 100% 2px no-repeat, radial-gradient(circle, #ffd66b 0 2px, transparent 3.4px) 0 4px / 26px 9px repeat-x, radial-gradient(circle, #ff8b6b 0 2px, transparent 3.4px) 13px 4px / 26px 9px repeat-x; animation: spring-garland-twinkle 2.4s ease-in-out infinite alternate; }
+@keyframes spring-garland-twinkle { 0% { opacity: .55; } 100% { opacity: 1; } }
+.spring-sidebar { position: relative; }
+.spring-sidebar::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 9px; pointer-events: none; z-index: 3; background: linear-gradient(90deg, transparent, rgba(194,31,31,.85) 12%, rgba(194,31,31,.85) 88%, transparent) center 0 / 100% 2px no-repeat, radial-gradient(circle, #ffd66b 0 1.8px, transparent 3px) 0 2px / 22px 8px repeat-x; animation: spring-garland-twinkle 2.4s ease-in-out infinite alternate; }
+.spring-festive-banner { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; padding: 6px 16px; border-radius: 999px; background: linear-gradient(90deg, rgba(143,16,16,.5), rgba(194,31,31,.34) 50%, rgba(143,16,16,.5)); border: 1px solid rgba(255,214,107,.55); color: #ffe7a0; font-size: 12px; letter-spacing: .04em; text-align: center; box-shadow: 0 0 18px rgba(255,190,80,.12), inset 0 1px 0 rgba(255,255,255,.05); }
+.spring-festive-banner b { color: #ffd777; } .spring-festive-banner .spring-banner-dim { color: #f0c98a; }

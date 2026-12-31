@@ -9,15 +9,11 @@
           <div class="w-full h-full rounded-2xl flex items-center justify-center overflow-hidden" style="box-shadow: 0 0 30px rgba(230, 180, 34, 0.25);">
             <img src="../assets/logo.png" alt="Tavern Deepseek" class="w-full h-full object-cover" />
           </div>
-          <!-- 圣诞帽 -->
-          <span class="santa-hat" style="width: 46px; height: 42px; top: -18px; right: -16px;" aria-hidden="true">
-            <i class="hat-body"></i>
-            <i class="hat-brim"></i>
-            <i class="hat-pom"></i>
-          </span>
+          <!-- 新春福字 -->
+          <span class="spring-fu-badge" style="width: 46px; height: 42px; top: -18px; right: -16px;" aria-hidden="true">福</span>
         </div>
         <div class="flex items-center gap-2 px-3 py-1 rounded-full" style="background: linear-gradient(90deg, rgba(184,31,50,.35), rgba(30,122,70,.35)); border: 1px solid rgba(255,221,150,.45);">
-          <span class="text-xs font-bold tracking-wider" style="color: #ffe7b0;">🎄 圣诞特别版 · Merry Christmas 🎁</span>
+          <span class="text-xs font-bold tracking-wider" style="color: #ffe7b0;">🐑 羊年新春特别版 · 三羊开泰 🧧</span>
         </div>
         <h1 class="text-2xl sm:text-3xl font-bold text-center tracking-wider" style="font-family: Georgia, 'Times New Roman', serif; color: #e6b422; text-shadow: 0 0 15px rgba(230, 180, 34, 0.3), 0 2px 4px rgba(0, 0, 0, 0.5);">
           Silly Tavern 开启！

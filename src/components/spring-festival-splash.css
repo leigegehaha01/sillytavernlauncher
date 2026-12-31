@@ -1,0 +1,12 @@
+/* 羊年新春 · 三羊开泰 首屏（Canvas 像素风） */
+.sf-splash { position: fixed; inset: 0; z-index: 9999; overflow: hidden; background: #210e27; }
+.sf-splash canvas { display: block; width: 100vw; height: 100vh; height: 100dvh; }
+.sf-splash button { position: absolute; cursor: pointer; font: inherit; color: #ffe5ac; background: none; border: 0; padding: 0; }
+.sf-splash button:focus-visible { outline: 2px solid #fff; }
+.sf-splash .sf-skip {
+  right: 1.6%; top: max(1%, env(safe-area-inset-top));
+  padding: 7px 11px; font-size: 14px; border-radius: 4px;
+  background: #280d2088; border: 1px solid #ffde9944;
+}
+.sf-fade-enter-active, .sf-fade-leave-active { transition: opacity .45s ease; }
+.sf-fade-enter-from, .sf-fade-leave-to { opacity: 0; }

@@ -19,8 +19,8 @@ import WorldInfoDialog from './components/WorldInfoDialog.vue'
 import UploadWorldInfoDialog from './components/UploadWorldInfoDialog.vue'
 import ChatDialog from './components/ChatDialog.vue'
 import OneClickCapsule from './components/OneClickCapsule.vue'
-import ChristmasSplash from './components/ChristmasSplash.vue'
-import ChristmasDecor from './components/ChristmasDecor.vue'
+import SpringFestivalSplash from './components/SpringFestivalSplash.vue'
+import SpringFestivalDecor from './components/SpringFestivalDecor.vue'
 import AppUpdateModal from './components/AppUpdateModal.vue'
 import { initConsoleState, consoleStatus, stopProcess, setConsoleRouter } from './lib/consoleState'
 import { checkUpdate } from './lib/updater'
@@ -39,31 +39,39 @@ const isDeepTavern = computed(() => route.path === '/deep-tavern')
 // 浏览器降级：非 Tauri 环境跳过原生 API
 const isTauri = !!(window as any).__TAURI_INTERNALS__
 
-// === 圣诞特别版开屏动画：只在启动器打开时播放一次 ===
-const showXmasSplash = ref(true)
-const xmasGreeting = ref('正在打开酒馆启动器…')
+// 迎新春活动：2027 年 1 月 1 日生效，至正月十五（2 月 20 日）结束
+const springFestivalActive = Date.now() >= new Date('2027-01-01T00:00:00+08:00').getTime()
+  && Date.now() <= new Date('2027-02-20T23:59:59+08:00').getTime()
+
+// === 羊年新春特别版：迎新春首屏动画（活动至正月十五 / 2 月 20 日） ===
+const showSpringSplash = ref(true)
 const splashRun = ref(0)
 let splashTimer: number | undefined
 
-const playXmasSplash = (duration = 2600, greeting = '正在打开酒馆启动器…') => {
+const playSpringSplash = (duration = 6000) => {
   if (splashTimer) window.clearTimeout(splashTimer)
-  xmasGreeting.value = greeting
   splashRun.value++
-  showXmasSplash.value = true
+  showSpringSplash.value = true
   splashTimer = window.setTimeout(() => {
-    showXmasSplash.value = false
+    showSpringSplash.value = false
     splashTimer = undefined
   }, duration)
 }
 
-const closeXmasSplash = () => {
+const closeSpringSplash = () => {
   if (splashTimer) window.clearTimeout(splashTimer)
   splashTimer = undefined
-  showXmasSplash.value = false
+  showSpringSplash.value = false
+}
+
+// 首屏「立即充值」：关闭首屏并唤起内嵌充值弹窗（弹窗不存在时仅关闭首屏）
+const onSplashRecharge = () => {
+  closeSpringSplash()
+  window.dispatchEvent(new Event('pt-open-recharge'))
 }
 
 onMounted(() => {
-  playXmasSplash(2600, '正在打开酒馆启动器…')
+  playSpringSplash(6000)
 })
 
 onBeforeUnmount(() => {
@@ -183,14 +191,15 @@ onMounted(async () => {
     <Toaster />
   </Oheader>
 
-  <!-- 圣诞特别版：全屏飘雪装饰 -->
-  <ChristmasDecor v-if="!isDeepTavern" />
-  <!-- 圣诞特别版：开屏加载动画（首次打开 / 后台重新打开） -->
-  <ChristmasSplash
+  <!-- 羊年新春特别版：灯笼 / 烟花 / 三羊开泰装饰 -->
+  <SpringFestivalDecor v-if="!isDeepTavern && springFestivalActive" />
+  <!-- 羊年新春特别版：迎新春首屏动画 -->
+  <SpringFestivalSplash
+    v-if="springFestivalActive"
     :key="splashRun"
-    :show="showXmasSplash"
-    :greeting="xmasGreeting"
-    @close="closeXmasSplash"
+    :show="showSpringSplash"
+    @close="closeSpringSplash"
+    @recharge="onSplashRecharge"
   />
   <!-- 应用内更新弹窗 -->
   <AppUpdateModal />
