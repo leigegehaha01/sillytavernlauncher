@@ -3,7 +3,7 @@
 
   const isAndroid = !!window.AndroidBridge
   const isIOS = !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.tavern)
-  const springFestivalActive = Date.now() <= new Date('2027-02-20T23:59:59+08:00').getTime()
+  const springOffer = window.tavernSpring2027
   const iosPending = new Map()
   let iosSeq = 1
   const androidPending = new Map()
@@ -1562,7 +1562,7 @@
       return
     }
     if (!res.hasUpdate) {
-      if (manual) toast('当前已是最新版本 v' + (res.currentVersion || '3.2.13'))
+      if (manual) toast('当前已是最新版本 v' + (res.currentVersion || '3.2.14'))
       return
     }
     try {
@@ -1942,14 +1942,26 @@
       switchTab(b.getAttribute('data-goto'))
     }))
     const marquee = $('marqueeBar')
-    if (!springFestivalActive && marquee) marquee.classList.add('hidden')
-    if (marquee) marquee.addEventListener('click', async () => {
-      const res = await callNative('openPixelTavern', { mode: 'inapp' })
-      if (res && res.ok === false) { toast(res.error || '打开失败'); }
+    const splash = $('springSplash')
+    let dismissSpring = () => { if (splash) splash.remove() }
+    if (springOffer) springOffer.watch(phase => {
+      const ended = phase === 'ended'
+      const text = springOffer.message(phase)
+      document.querySelectorAll('.spring-pill, .spring-edition').forEach(el => el.classList.toggle('hidden', ended))
+      if (marquee) {
+        marquee.classList.toggle('hidden', ended)
+        marquee.setAttribute('aria-label', text + ' 查看充值档位')
+        marquee.querySelectorAll('.marquee-track > span').forEach(el => { el.textContent = '🧧 ' + text + ' · 查看充值档位 ›' })
+      }
+      if (ended) dismissSpring()
+      else if (splash && splash.isConnected) {
+        splash.classList.remove('hidden')
+        $('springSplashCanvas').setAttribute('aria-label', '酒馆启动器，三羊开泰。' + text)
+      }
     })
+    if (marquee) marquee.addEventListener('click', openBalanceRecharge)
     // Splash
-    const splash = springFestivalActive ? $('springSplash') : null
-    if (splash) {
+    if (splash && splash.isConnected && springOffer) {
       let splashClosed = false
       let splashApi = null
       const closeSplash = () => {
@@ -1959,6 +1971,7 @@
         splash.classList.add('sf-leave')
         setTimeout(() => { if (splash.parentNode) splash.parentNode.removeChild(splash) }, 420)
       }
+      dismissSpring = closeSplash
       // 首屏初始化必须容错：任何异常都不能影响后续按钮绑定与自动关闭
       try {
         if (typeof window.startSpringSplash === 'function') {
@@ -1968,7 +1981,7 @@
             skip: $('btnSkipSplash'),
             onRecharge: () => {
               closeSplash()
-              if (typeof openRechargeModal === 'function') openRechargeModal()
+              openBalanceRecharge()
             },
             onSkip: closeSplash,
           })

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, computed, ref } from 'vue'
+import { springFestivalActive, springOffer, springPhase } from './lib/springOffer'
 import { useRoute } from 'vue-router'
 import Oheader from './layouts/Oheader.vue'
 import { Toaster } from 'vue-sonner'
@@ -38,8 +39,7 @@ const isDeepTavern = computed(() => route.path === '/deep-tavern')
 // 浏览器降级：非 Tauri 环境跳过原生 API
 const isTauri = !!(window as any).__TAURI_INTERNALS__
 
-// 迎新春活动：首屏与装饰随 v3.2.9 发布即显示，折扣 2027 年 1 月 1 日生效，至正月十五（2 月 20 日）结束
-const springFestivalActive = Date.now() <= new Date('2027-02-20T23:59:59+08:00').getTime()
+let stopSpringWatch: (() => void) | undefined
 
 // === 羊年新春特别版：迎新春首屏动画（活动至正月十五 / 2 月 20 日） ===
 const showSpringSplash = ref(true)
@@ -62,17 +62,27 @@ const closeSpringSplash = () => {
   showSpringSplash.value = false
 }
 
-// 首屏「立即充值」：关闭首屏并唤起内嵌充值弹窗（弹窗不存在时仅关闭首屏）
+// 首屏「立即充值」：关闭首屏并唤起内嵌充值弹窗（无内嵌弹窗的版本打开像素酒馆）
 const onSplashRecharge = () => {
   closeSpringSplash()
-  window.dispatchEvent(new Event('pt-open-recharge'))
+  const event = new Event('pt-open-recharge', { cancelable: true })
+  if (!window.dispatchEvent(event)) return
+  const url = 'https://chat.xstavern.com/'
+  if (isTauri) {
+    invoke('pt_open_web_window', { url, title: '像素酒馆', label: 'pixel-tavern-web' }).catch(console.error)
+  } else window.open(url, '_blank', 'noopener')
 }
 
 onMounted(() => {
-  playSpringSplash(6000)
+  stopSpringWatch = springOffer.watch(phase => {
+    springPhase.value = phase
+    if (phase === 'ended') closeSpringSplash()
+  })
+  if (springFestivalActive.value) playSpringSplash(6000)
 })
 
 onBeforeUnmount(() => {
+  stopSpringWatch?.()
   if (splashTimer) window.clearTimeout(splashTimer)
 })
 
@@ -159,7 +169,7 @@ onMounted(async () => {
     <Toaster />
   </template>
 
-  <Oheader v-else>
+  <Oheader v-else @spring-recharge="onSplashRecharge">
     <!-- 页面区域 -->
     <router-view />
 
@@ -191,7 +201,7 @@ onMounted(async () => {
 
   <!-- 羊年新春特别版：迎新春首屏动画 -->
   <SpringFestivalSplash
-    v-if="springFestivalActive"
+    v-if="springFestivalActive && showSpringSplash"
     :key="splashRun"
     :show="showSpringSplash"
     @close="closeSpringSplash"

@@ -2,6 +2,7 @@
 // 2027 年 1 月 1 日 — 2 月 20 日（正月十五）充值折扣活动
 window.startSpringSplash = function startSpringSplash({ canvas, go, skip, onRecharge, onSkip } = {}) {
   if (!canvas) return { stop() {} }
+  const offer = window.tavernSpring2027
   const c = canvas.getContext('2d')
   if (!c) return { stop() {} }
   const start = performance.now()
@@ -151,16 +152,16 @@ function draw(t){
  })
  for(let d of [-1,1])star(d*302,166,15+6*sin(t*4+d),white)
  tile(-238,254,476,62,9,'#631326');tile(-236,252,472,60,8,gold);tile(-233,255,466,54,7,'#af1721')
- txt('羊年迎新春  ·  充值享折扣',0,282,32,white)
+ txt(offer.phase() === 'preview' ? '羊年迎新春  ·  优惠预告' : '羊年迎新春  ·  充值享折扣',0,282,32,white)
  sheep(-223,475,5.3,t,-1);sheep(223,475,5.3,t,1);sheep(0,491,5.8,t,0);clouds()
  tile(-361,582,722,271,19,'#320c24');tile(-361,574,722,270,19,'#ffbc56');tile(-357,578,714,262,18,'#8c1c26');tile(-350,585,700,248,14,'#c86532')
  tile(-348,587,696,244,13,grad(587,244,'#a32324','#691027'))
- txt('充得越多，折扣越大！',0,624,34,white)
+ txt('多充值，多打折哦！',0,624,34,white)
  for(let d of [-1,1]){rect(261*d-48,623,96,2,gold);star(d*201,624,7,gold);rect(114*d,663,2,138,'#f59a4d99')}
- ;['500','1000','2000'].forEach((v,i)=>{
+ ;offer.thresholds.forEach((v,i)=>{
  let x=(i-1)*223
  txt('满 '+v,x,685,33,white)
- let a=['9','8.5','7.5'][i]
+ let a=String(offer.discounts[i])
  glow(x,752,115,'#ff902f35')
  txt(a,x-21,759,84,'#521021',900,'Arial,sans-serif')
  txt(a,x-21,753,84,grad(710,79,'#fffede','#ffd968','#ffa73b'),900,'Arial,sans-serif')
@@ -168,13 +169,13 @@ function draw(t){
  })
  star(310,718,12+5*sin(t*5),white)
  rect(-346,844,692,56,grad(844,56,'#3b102300','#3b1023ee','#3b1023ee','#3b102300'))
- txt('2027 年 1 月 1 日 — 2 月 20 日（正月十五）',0,875,27,'#ffe1a1',600)
+ txt('2027 年 1 月 1 日 01:00 — 2 月 20 日（正月十五）',0,875,26,'#ffe1a1',600)
  glow(0,946,247,'#ff912533')
  tile(-217,909,434,96,12,'#520e24');tile(-217,899,434,96,12,'#d25b1e');tile(-217,899,434,86,12,white);tile(-212,904,424,76,10,grad(904,76,'#ffeb91','#ffb22d'))
  c.save();c.beginPath();c.rect(-203,905,406,73);c.clip();c.transform(1,0,-.4,1,375,0);rect((t%2)*530-360,905,45,73,'#fff6c962');c.restore()
  txt('立即充值',0,942,45,'#681b19')
  for(let d of [-1,1])for(let j=0;j<5;j++)rect(d*(154+round(sin(t*4)*4)-abs(j-2)*6)-4,927+j*6,9,7,'#952a18')
- txt('单笔充值，按满足的最高档位打折',0,1040,24,'#ffd8b3',500)
+ txt('单笔未满 200 无折扣，满额按最高档优惠',0,1040,26,'#ffd8b3',500)
 }
 
   let raf = 0, stopped = false, skipFired = false

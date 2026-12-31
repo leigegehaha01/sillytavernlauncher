@@ -10,8 +10,8 @@
 </head>
 <body>
   <div class="bg-glow"></div>
-  <div class="sf-splash" id="springSplash" role="status" aria-live="polite">
-    <canvas id="springSplashCanvas" aria-label="酒馆启动器，羊年迎新春，三羊开泰。2027 年 1 月 1 日至 2 月 20 日，单笔充值满 500 享 9 折，满 1000 享 8.5 折，满 2000 享 7.5 折。"></canvas>
+  <div class="sf-splash hidden" id="springSplash" role="status" aria-live="polite">
+    <canvas id="springSplashCanvas" aria-label="酒馆启动器 · 羊年迎新春"></canvas>
     <button id="btnSpringRecharge" class="sf-go" type="button" aria-label="立即充值"></button>
     <button id="btnSkipSplash" class="sf-skip" type="button">跳过 »</button>
   </div>
@@ -22,18 +22,15 @@
     </div>
     <div class="brand-text">
       <div class="brand-title">酒馆一键启动器</div>
-      <div class="brand-sub">Tavern Launcher · 移动版 <span class="ver">v3.2.13</span></div>
+      <div class="brand-sub">Tavern Launcher · 移动版 <span class="ver">v3.2.14</span></div>
     </div>
     <span class="spring-pill">🐑 新春版</span>
     <span class="st-running-pill hidden" id="stRunningPill"><i></i>酒馆已启动</span>
   </header>
 
-  <div class="marquee-bar" id="marqueeBar" role="button" aria-label="像素酒馆迎新春充值活动">
-    <div class="marquee-track">
-      <span>🧧 迎新春充值活动：2027 年 1 月 1 日生效 · 充值 500 以上 9 折 · 1000 以上 8.5 折 · 2000 以上 7.5 折！多充值多打折哦 · 活动至正月十五（2 月 20 日） · 点击进入像素酒馆 →</span>
-      <span aria-hidden="true">🧧 迎新春充值活动：2027 年 1 月 1 日生效 · 充值 500 以上 9 折 · 1000 以上 8.5 折 · 2000 以上 7.5 折！多充值多打折哦 · 活动至正月十五（2 月 20 日） · 点击进入像素酒馆 →</span>
-    </div>
-  </div>
+  <button class="marquee-bar hidden" id="marqueeBar" type="button" aria-label="查看新春充值档位">
+    <span class="marquee-track" aria-hidden="true"><span></span><span></span></span>
+  </button>
 
   <main class="page" id="app">
     <!-- ============ Tab 1: 启动 ============ -->
@@ -140,7 +137,7 @@
         <button id="btnCheckAppUpdate" class="btn btn-ghost btn-sm">↻ 检查应用更新</button>
         <button id="btnExit" class="btn btn-danger-ghost">退出应用</button>
       </div>
-      <div class="footer-note">酒馆一键启动器 Tavern Launcher · 移动版 v3.2.13 · 🐑 羊年新春特别版</div>
+      <div class="footer-note">酒馆一键启动器 Tavern Launcher · 移动版 v3.2.14<span class="spring-edition"> · 🐑 羊年新春特别版</span></div>
     </section>
 
     <!-- ============ Tab 2: 角色卡集市 ============ -->
@@ -627,6 +624,7 @@
   </div>
 
   <div id="toast" class="toast"></div>
+  <script src="spring-offer.js"></script>
   <script src="spring-festival-splash.js"></script>
   <script src="app.js"></script>
 </body>

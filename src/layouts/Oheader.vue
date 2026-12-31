@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import { springFestivalActive, springNotice } from '../lib/springOffer'
 import { useI18n } from 'vue-i18n'
 import BackgroundVideo from '../components/BackgroundVideo.vue'
 import {
@@ -26,6 +27,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { consoleStatus } from '../lib/consoleState'
 import { invoke } from '@tauri-apps/api/core'
 
+defineEmits<{ (e: 'spring-recharge'): void }>()
 const { t, locale } = useI18n()
 
 /** 打开集成像素酒馆网页端（注册登录即可聊天） */
@@ -86,12 +88,12 @@ const minimize = async () => {
             <img :src="config.appIcon" alt="Tavern Deepseek" class="w-full h-full object-cover" />
           </div>
           <!-- 新春福字 -->
-          <span class="spring-fu-badge" aria-hidden="true">福</span>
+          <span v-if="springFestivalActive" class="spring-fu-badge" aria-hidden="true">福</span>
         </div>
         <div class="flex flex-col leading-none min-w-0">
           <span class="text-sm tracking-wider text-parchment-200 flex items-center gap-1.5" style="font-family: Georgia, 'Times New Roman', serif; text-shadow: 0 0 8px rgba(230, 180, 34, 0.15);">
             {{ locale === 'zh-CN' ? 'Tavern Deepseek' : 'Tavern Deepseek' }}
-            <span class="spring-pill">🐑 羊年新春特别版 · 三羊开泰</span>
+            <span v-if="springFestivalActive" class="spring-pill">🐑 羊年新春特别版 · 三羊开泰</span>
           </span>
           <span class="text-[10px] text-parchment-600 tracking-widest" style="color: #9e7a5c;">
             {{ locale === 'zh-CN' ? '酒馆启动器 v' : 'Launcher v' }}{{ config.appVersion }}
@@ -250,13 +252,15 @@ const minimize = async () => {
       <!-- Main Content -->
       <main class="flex-1 relative overflow-y-auto z-10" style="background: transparent;">
         <div class="max-w-6xl mx-auto px-6 py-10 pb-24 h-full relative z-10">
-          <!-- 羊年新春特别版顶部装饰条 -->
-          <div class="spring-festive-banner" role="note">
-            <span>🧧</span>
-            <span><b>Tavern Deepseek 羊年新春特别版</b> · 三羊开泰</span>
-            <span class="spring-banner-dim">愿你的酒馆新春大吉</span>
-            <span>🐑</span>
-          </div>
+          <button v-if="springFestivalActive" type="button" class="spring-festive-banner"
+            :aria-label="springNotice + ' 查看充值档位'" @click="$emit('spring-recharge')">
+            <span class="spring-ribbon-text">
+              <span class="spring-ribbon-track" aria-hidden="true">
+                <span v-for="copy in 2" :key="copy">🧧 {{ springNotice }}</span>
+              </span>
+            </span>
+            <b>查看充值档位 ›</b>
+          </button>
           <slot></slot>
         </div>
       </main>

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { springNotice } from '../lib/springOffer'
 import { startSpringSplash } from './spring-festival-splash'
 import './spring-festival-splash.css'
 
@@ -42,7 +43,7 @@ onBeforeUnmount(() => {
     <div v-if="show" class="sf-splash" role="status" aria-live="polite">
       <canvas
         ref="canvas"
-        aria-label="酒馆启动器，羊年迎新春，三羊开泰。2027 年 1 月 1 日至 2 月 20 日，单笔充值满 500 享 9 折，满 1000 享 8.5 折，满 2000 享 7.5 折。"
+        :aria-label="'酒馆启动器，三羊开泰。' + springNotice"
       ></canvas>
       <button ref="go" class="sf-go" type="button" aria-label="立即充值"></button>
       <button ref="skip" class="sf-skip" type="button">跳过 »</button>

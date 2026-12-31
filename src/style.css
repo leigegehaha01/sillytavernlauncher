@@ -745,4 +745,16 @@ select option {
 .spring-sidebar { position: relative; }
 .spring-sidebar::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 9px; pointer-events: none; z-index: 3; background: linear-gradient(90deg, transparent, rgba(194,31,31,.85) 12%, rgba(194,31,31,.85) 88%, transparent) center 0 / 100% 2px no-repeat, radial-gradient(circle, #ffd66b 0 1.8px, transparent 3px) 0 2px / 22px 8px repeat-x; animation: spring-garland-twinkle 2.4s ease-in-out infinite alternate; }
 .spring-festive-banner { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; padding: 6px 16px; border-radius: 999px; background: linear-gradient(90deg, rgba(143,16,16,.5), rgba(194,31,31,.34) 50%, rgba(143,16,16,.5)); border: 1px solid rgba(255,214,107,.55); color: #ffe7a0; font-size: 12px; letter-spacing: .04em; text-align: center; box-shadow: 0 0 18px rgba(255,190,80,.12), inset 0 1px 0 rgba(255,255,255,.05); }
-.spring-festive-banner b { color: #ffd777; } .spring-festive-banner .spring-banner-dim { color: #f0c98a; }
+.spring-festive-banner b { color: #ffd777; }
+.spring-festive-banner { width: 100%; flex-wrap: nowrap; overflow: hidden; cursor: pointer; }
+.spring-festive-banner b { flex: none; padding-left: 12px; border-left: 1px solid #ffd77766; }
+.spring-ribbon-text { flex: 1; min-width: 0; overflow: hidden; }
+.spring-ribbon-track { display: flex; width: max-content; white-space: nowrap; animation: spring-ribbon 32s linear infinite; }
+.spring-ribbon-track > span { flex: none; padding-right: 36px; }
+.spring-festive-banner:is(:hover, :focus-visible) .spring-ribbon-track { animation-play-state: paused; }
+@keyframes spring-ribbon { to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) {
+  .spring-ribbon-track { animation: none; display: block; width: auto; white-space: normal; text-align: left; }
+  .spring-ribbon-track > span { padding-right: 0; }
+  .spring-ribbon-track > span + span { display: none; }
+}

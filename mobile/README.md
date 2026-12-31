@@ -12,7 +12,7 @@
 - `ios/` iOS 原生工程（Swift + WKWebView + NodeMobile.xcframework + XcodeGen 配置）
 
 ## Android 构建
-v3.2.13 使用 JDK 17、Android SDK 36、NDK 28.2.13676358 和 CMake 3.22.1。最低 API 24，目标架构 arm64-v8a。以下命令从仓库根目录执行。
+v3.2.14 使用 JDK 17、Android SDK 36、NDK 28.2.13676358 和 CMake 3.22.1。最低 API 24，目标架构 arm64-v8a。以下命令从仓库根目录执行。
 
 1. 备好 `mobile/android/app/src/main/assets/sillytavern.zip`，使用含生产依赖及 Node 18 兼容补丁的 SillyTavern 1.19.1 发行资源。该大文件、Node 二进制和签名密钥未随仓库提供。
 2. 准备按 16 KB 对齐的 nodejs-mobile 18.20.4、头文件及对应的 C++ 运行库。在 Apple Silicon Mac 上可用下面的脚本从固定版本源码构建。需要 Python 3.11、Xcode 命令行工具、`ANDROID_HOME` 和上述 NDK。输出目录必须尚不存在。
@@ -35,11 +35,17 @@ python3 tests/verify-package.py app/build/outputs/apk/release/*.apk app/build/ou
 
 `libtavern_node.so` 由 CMake 编译，不要在 `jniLibs` 中另存旧副本。预编译步骤会生成与压缩包匹配的前端文件，减少手机启动时的编译开销。包校验会比较首页、聊天补丁、依赖资源与本机库的内存页对齐。
 
+## v3.2.14 · 羊年迎新春
+
+北京时间 **2027 年 1 月 1 日 01:00 至 2 月 20 日（正月十五）全天结束**。单笔未满 200 无折扣，满 200 享 9 折，满 1000 享 8.5 折，满 2000 享 7.5 折。活动按达到的最高档结算。
+
+活动期间提供 20、50、100、200、500、1000 和 2000 七个充值档位，对应实付 ¥20、¥50、¥100、¥180、¥450、¥850 和 ¥1500。单笔按满足的最高档优惠结算。点击开屏的「立即充值」或首页滚动通知，选择档位，核对实付金额和节省金额。实际金额以充值页当前报价为准。
+
 ## Android 升级与排查
 
-- 从 v3.2.12 升级前请备份数据，关闭本地 SillyTavern 后覆盖安装 APK。首次启动需要解压资源，请等待首页显示「酒馆已启动」。
+- 从 v3.2.13 升级前请备份数据，关闭本地 SillyTavern 后覆盖安装 APK。首次启动需要解压资源，请等待首页显示「酒馆已启动」。
 - 刷新酒馆后，用手指拖动「语音通话」按钮移动位置，轻点打开通话。应用内页面和手机浏览器分别记住位置。要复位，请在通话设置点击「恢复通话按钮到右下角」。
-- 本次仅更新内置[语音通话插件 v1.3.0](https://github.com/leigegehaha01/tavern-realtime-voice-chat/releases/tag/v1.3.0)。未修改的旧版会自动升级。Git 安装请通过仓库更新，手动改过的文件和禁用状态会保留。
+- 继续内置[语音通话插件 v1.3.0](https://github.com/leigegehaha01/tavern-realtime-voice-chat/releases/tag/v1.3.0)。未修改的旧版会自动升级。Git 安装请通过仓库更新，手动改过的文件和禁用状态会保留。
 - 若切换浏览器时页面被系统回收，回到首页查看服务状态。服务仍在运行时可直接重新打开页面。启动中可以取消，服务关闭后可以重新启动。
 - 如果已经获取模型列表却没收到角色回复，在「API 配置」选择模型并应用，复制草稿并刷新已打开的酒馆页面，再向角色发送消息。检查角色回复和刷新后的记录。自备接口需支持所选格式、模型和输出长度。
 - 反馈问题时请附设备型号、系统版本、复现步骤及已脱敏的错误提示。请勿上传密钥、Cookie、个人聊天或完整的配置文件。
@@ -69,19 +75,19 @@ iOS 限制：切到外部 Safari 后 App 会被挂起，本地 ST 服务停止�
 nodejs-mobile 的 Node 18.20.4 编译时未启用 ICU，因此修复了以下 Unicode 属性正则与 TextDecoder：
 - `node_modules/sillytavern-transformers/{src/tokenizers.js,dist/transformers.js,dist/transformers.min.js}`（`\p{L}` / `\p{N}` / `\p{P}` / `\p{Cc}` 等改为显式字符范围）
 - `node_modules/gpt-3-encoder/Encoder.js`、`node_modules/tiktoken/encoders/*`
-- `node_modules/webpack/lib/{RuntimeTemplate.js,cli.js,util/conventions.js,library/AssignLibraryPlugin.js}`（兼容旧版资源。Android v3.2.13 在打包时预编译前端库）
+- `node_modules/webpack/lib/{RuntimeTemplate.js,cli.js,util/conventions.js,library/AssignLibraryPlugin.js}`（兼容旧版资源。Android v3.2.14 在打包时预编译前端库）
 - `mobile-polyfill.mjs` + `server.js` 顶部引入（无 ICU 环境下忽略 TextDecoder 的 fatal 选项）
 
-## 发布产物（v3.2.13）
+## 发布产物（v3.2.14）
 
-Android `versionCode 30213`。首次安装及从 v3.2.12 升级均使用 APK。AAB 供应用商店分发。iOS 仍为 v3.0.0，此次未发布新版 IPA。
+Android `versionCode 30214`。首次安装及从 v3.2.13 升级均使用 APK。AAB 供应用商店分发。iOS 仍为 v3.0.0，此次未发布新版 IPA。
 
 | 文件 | 大小 | SHA-256 |
 |---|---:|---|
-| [Tavern-Deepseek-3.2.13-android-arm64.apk](https://launch.deepseektavern.com/go/android_apk) | 146.8 MiB | `f80db34e69b57083336c96480d994893dfa320e2ee7063c7df125a10119ebf6a` |
-| [Tavern-Deepseek-3.2.13-android-arm64.aab](https://launch.deepseektavern.com/go/android_aab) | 144.3 MiB | `68f5d65b91b68f07f7cfaf0b6fb6d14293a710cfaf7cecfd0386b4d0320f592b` |
+| [Tavern-Deepseek-3.2.14-android-arm64.apk](https://launch.deepseektavern.com/go/android_apk) | 146.8 MiB | `20b2339322b3e0fd9082a0354b7b57c4cfe0980a8b8d0fb472bcb66793e48afe` |
+| [Tavern-Deepseek-3.2.14-android-arm64.aab](https://launch.deepseektavern.com/go/android_aab) | 144.3 MiB | `f7f13f67d3af41319b1605277c111acbe02caa081bc3a6d14a6922c13851087c` |
 
-[GitHub 发布说明](https://github.com/leigegehaha01/sillytavernlauncher/releases/tag/v3.2.13) · [历史版本](https://launch.deepseektavern.com/mobile-history.html) · [官网下载](https://launch.deepseektavern.com/download.html)
+[GitHub 发布说明](https://github.com/leigegehaha01/sillytavernlauncher/releases/tag/v3.2.14) · [历史版本](https://launch.deepseektavern.com/mobile-history.html) · [官网下载](https://launch.deepseektavern.com/download.html)
 
 ### Android v3.2.0 新增功能（历史版本）
 - 🃏 手机端 UI 优化：底部导航「集市」更名「角色卡集市」；集市「已导入 / NSFW」筛选改为紧凑自定义复选框（不再显示为高白条）。
