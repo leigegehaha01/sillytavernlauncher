@@ -1,44 +1,44 @@
 {
-  "version": "3.2.9",
-  "notes": "v3.2.9 · 羊年新春特别版：迎新春充值折扣活动",
+  "version": "3.2.10",
+  "notes": "v3.2.10 · 修复手机端首屏无法跳过；迎新春首屏随版本发布即显示",
   "releasedAt": "2026-12-31",
   "websiteUrl": "https://launch.deepseektavern.com/download.html",
-  "releasePage": "https://github.com/leigegehaha01/sillytavernlauncher/releases/tag/v3.2.9",
+  "releasePage": "https://github.com/leigegehaha01/sillytavernlauncher/releases/tag/v3.2.10",
   "platforms": {
     "android": {
       "url": "https://launch.deepseektavern.com/go/android_apk",
-      "githubUrl": "https://github.com/leigegehaha01/sillytavernlauncher/releases/download/v3.2.9/Tavern-Deepseek-3.2.9-android-arm64.apk",
-      "fileName": "Tavern-Deepseek-3.2.9-android-arm64.apk",
-      "size": 155547110,
-      "sha256": "b784a7a9b0cc819c7a1351e83b857b619e5d50e5eac3760f3dd6d3c20b76a382"
+      "githubUrl": "https://github.com/leigegehaha01/sillytavernlauncher/releases/download/v3.2.10/Tavern-Deepseek-3.2.10-android-arm64.apk",
+      "fileName": "Tavern-Deepseek-3.2.10-android-arm64.apk",
+      "size": 155547514,
+      "sha256": "16449d29c8d3e9e507cbe258230c1d57039028b87af87a0cd85e49ccea2575de"
     },
     "windows-x64": {
       "url": "https://launch.deepseektavern.com/go/windows_x64",
-      "githubUrl": "https://github.com/leigegehaha01/sillytavernlauncher/releases/download/v3.2.9/Tavern-Deepseek-3.2.9-windows-x64-setup.exe",
-      "fileName": "Tavern-Deepseek-3.2.9-windows-x64-setup.exe",
-      "size": 190822798,
-      "sha256": "fc8b57c04cc97bf7ea0c1c63e7945890f1faec450fabea46a5fbc3465e244f3a"
+      "githubUrl": "https://github.com/leigegehaha01/sillytavernlauncher/releases/download/v3.2.10/Tavern-Deepseek-3.2.10-windows-x64-setup.exe",
+      "fileName": "Tavern-Deepseek-3.2.10-windows-x64-setup.exe",
+      "size": 190811966,
+      "sha256": "d2604fd764a268168f6e3497d41a39f2f0042297f9732cd5bbdd087b93adf536"
     },
     "windows-arm64": {
       "url": "https://launch.deepseektavern.com/go/windows_arm64",
-      "githubUrl": "https://github.com/leigegehaha01/sillytavernlauncher/releases/download/v3.2.9/Tavern-Deepseek-3.2.9-windows-arm64-setup.exe",
-      "fileName": "Tavern-Deepseek-3.2.9-windows-arm64-setup.exe",
-      "size": 186068292,
-      "sha256": "7b2b1594e04182d88aa85f53f38ac1212c7a14bcbcdddc14012e852e2a2f4044"
+      "githubUrl": "https://github.com/leigegehaha01/sillytavernlauncher/releases/download/v3.2.10/Tavern-Deepseek-3.2.10-windows-arm64-setup.exe",
+      "fileName": "Tavern-Deepseek-3.2.10-windows-arm64-setup.exe",
+      "size": 186059036,
+      "sha256": "7fa97a3a33668e9a1e2b53e489c998e9203926d27566fc24b9780298b2da2a98"
     },
     "macos-arm64": {
       "url": "https://launch.deepseektavern.com/go/macos_arm64",
-      "githubUrl": "https://github.com/leigegehaha01/sillytavernlauncher/releases/download/v3.2.9/Tavern-Deepseek-3.2.9-macos-arm64.dmg",
-      "fileName": "Tavern-Deepseek-3.2.9-macos-arm64.dmg",
-      "size": 278471742,
-      "sha256": "6f0b8e27bf9792b9afaea97d4583385f1c13adad04163c3912c79166c97115bf"
+      "githubUrl": "https://github.com/leigegehaha01/sillytavernlauncher/releases/download/v3.2.10/Tavern-Deepseek-3.2.10-macos-arm64.dmg",
+      "fileName": "Tavern-Deepseek-3.2.10-macos-arm64.dmg",
+      "size": 282921208,
+      "sha256": "0f24490c1476dabb7404dff1cfbbafff7298150a7dfa7f0e4bad22bc4a425698"
     },
     "macos-x64": {
       "url": "https://launch.deepseektavern.com/go/macos_x64",
-      "githubUrl": "https://github.com/leigegehaha01/sillytavernlauncher/releases/download/v3.2.9/Tavern-Deepseek-3.2.9-macos-x64.dmg",
-      "fileName": "Tavern-Deepseek-3.2.9-macos-x64.dmg",
-      "size": 278757690,
-      "sha256": "774fde87c7ab86be087e419917fd9f2cb729276967ac4f5dd45954b0b3a5c71e"
+      "githubUrl": "https://github.com/leigegehaha01/sillytavernlauncher/releases/download/v3.2.10/Tavern-Deepseek-3.2.10-macos-x64.dmg",
+      "fileName": "Tavern-Deepseek-3.2.10-macos-x64.dmg",
+      "size": 283197682,
+      "sha256": "ef12fe8991331472b1e100c3a85367a1c6dd0a62b46631b254eafbe1b20cd0e0"
     }
   }
 }
