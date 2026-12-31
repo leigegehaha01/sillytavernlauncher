@@ -1941,18 +1941,24 @@
         splash.classList.add('sf-leave')
         setTimeout(() => { if (splash.parentNode) splash.parentNode.removeChild(splash) }, 420)
       }
-      if (typeof window.startSpringSplash === 'function') {
-        splashApi = window.startSpringSplash({
-          canvas: $('springSplashCanvas'),
-          go: $('btnSpringRecharge'),
-          skip: $('btnSkipSplash'),
-          onRecharge: () => {
-            closeSplash()
-            if (typeof openRechargeModal === 'function') openRechargeModal()
-          },
-          onSkip: closeSplash,
-        })
-      } else {
+      // 首屏初始化必须容错：任何异常都不能影响后续按钮绑定与自动关闭
+      try {
+        if (typeof window.startSpringSplash === 'function') {
+          splashApi = window.startSpringSplash({
+            canvas: $('springSplashCanvas'),
+            go: $('btnSpringRecharge'),
+            skip: $('btnSkipSplash'),
+            onRecharge: () => {
+              closeSplash()
+              if (typeof openRechargeModal === 'function') openRechargeModal()
+            },
+            onSkip: closeSplash,
+          })
+        } else {
+          splash.addEventListener('click', closeSplash)
+        }
+      } catch (err) {
+        console.warn('splash init failed', err)
         splash.addEventListener('click', closeSplash)
       }
       setTimeout(closeSplash, 6000)

@@ -200,9 +200,12 @@ function draw(t){
   }
   window.addEventListener('resize', resize)
   resize()
+  let paused = false
+  const onVisibility = () => { paused = document.hidden }
+  document.addEventListener('visibilitychange', onVisibility)
   const loop = (n) => {
     if (stopped) return
-    draw((n - start) / 1000)
+    if (!paused) draw((n - start) / 1000)
     raf = requestAnimationFrame(loop)
   }
   raf = requestAnimationFrame(loop)
@@ -210,6 +213,7 @@ function draw(t){
     stop() {
       stopped = true
       cancelAnimationFrame(raf)
+      document.removeEventListener('visibilitychange', onVisibility)
       window.removeEventListener('resize', resize)
       if (go) go.removeEventListener('click', onGo)
       if (skip) {

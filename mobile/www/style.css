@@ -65,7 +65,10 @@ body {
   to { background-position: 0 64px, 31px 111px; }
 }
 
+/* 头部防挤压：标题永不竖排，徽章放不下时换行 */
 .topbar {
+  flex-wrap: wrap;
+  row-gap: 6px;
   position: sticky;
   top: 0;
   z-index: 20;
@@ -97,7 +100,7 @@ body {
   box-shadow: 0 0 12px rgba(229, 182, 91, 0.22);
   flex-shrink: 0;
 }
-.brand-text { min-width: 0; flex: 1; }
+.brand-text { min-width: 0; flex: 1 1 120px; }
 .brand-title {
   font-family: Georgia, "Times New Roman", serif;
   color: var(--gold);
@@ -924,17 +927,10 @@ input[type="checkbox"]:focus { outline: none; }
 
 /* 羊年新春内部装饰 */
 .snow { display: none; }
-.sf-decor { position: fixed; inset: 0; z-index: 40; pointer-events: none; overflow: hidden; }
-.sf-decor-lanterns i { position: absolute; top: -10px; width: 46px; height: 58px; border-radius: 20px 20px 18px 18px; background: linear-gradient(90deg, #a31212, #e2382e 45%, #a31212); border: 3px solid #f6c04a; box-shadow: 0 0 0 3px rgba(120,20,10,.45), 0 10px 22px rgba(0,0,0,.28); transform-origin: 50% 0; animation: sf-decor-sway 2.8s ease-in-out infinite alternate; }
-.sf-decor-lanterns i::before { content: ""; position: absolute; left: 50%; top: -24px; width: 2px; height: 24px; background: #f6c04a; transform: translateX(-50%); }
-.sf-decor-lanterns i::after { content: "福"; position: absolute; inset: 0; display: grid; place-items: center; color: #ffd66b; font-size: 19px; font-weight: 900; }
-.sf-decor-lanterns i:nth-child(1) { left: 2%; top: 68px; transform: scale(.72); } .sf-decor-lanterns i:nth-child(2) { right: 2%; top: 74px; transform: scale(.72); } .sf-decor-lanterns i:nth-child(3) { left: 11%; top: 60px; transform: scale(.4); } .sf-decor-lanterns i:nth-child(4) { right: 11%; top: 58px; transform: scale(.4); }
-@keyframes sf-decor-sway { from { rotate: -7deg; } to { rotate: 7deg; } }
-.sf-decor-fireworks i { position: absolute; width: 8px; height: 8px; border-radius: 50%; background: #ffd66b; box-shadow: 0 -26px 0 -2px #ffd66b, 18px -18px 0 -2px #ff8b6b, 26px 0 0 -2px #ffd66b, 18px 18px 0 -2px #ff8b6b, 0 26px 0 -2px #ffd66b, -18px 18px 0 -2px #ff8b6b, -26px 0 0 -2px #ffd66b, -18px -18px 0 -2px #ff8b6b; animation: sf-decor-burst 2.8s ease-out infinite; }
-.sf-decor-fireworks i:nth-child(1) { left: 18%; top: 92px; } .sf-decor-fireworks i:nth-child(2) { right: 20%; top: 110px; animation-delay: -1.2s; transform: scale(.7); } .sf-decor-fireworks i:nth-child(3) { left: 52%; top: 84px; animation-delay: -1.9s; transform: scale(.5); }
-@keyframes sf-decor-burst { 0% { opacity: 0; transform: scale(.1); } 18% { opacity: .9; } 70%,100% { opacity: 0; transform: scale(1.2); } }
-.sf-decor-sheep { position: absolute; left: 50%; bottom: 74px; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; padding: 5px 14px; border-radius: 999px; background: rgba(70,6,6,.72); border: 1px solid rgba(255,214,107,.55); color: #ffe7a0; font-size: 10px; box-shadow: 0 6px 18px rgba(0,0,0,.25); white-space: nowrap; }
-.sf-decor-sheep span { font-size: 16px; animation: sf-decor-hop 1.8s ease-in-out infinite; } .sf-decor-sheep span:nth-child(2) { animation-delay: -.3s; } .sf-decor-sheep span:nth-child(3) { animation-delay: -.6s; } .sf-decor-sheep b { margin-left: 5px; letter-spacing: .12em; }
-@keyframes sf-decor-hop { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
 .spring-pill { display: inline-flex; align-items: center; gap: 2px; font-size: 10px; line-height: 1; padding: 3px 7px; border-radius: 999px; background: linear-gradient(90deg, #8f1010, #c21f1f 50%, #8f1010); color: #ffe7a0; border: 1px solid rgba(255,214,107,.7); letter-spacing: .02em; box-shadow: 0 0 8px rgba(255,190,90,.3); white-space: nowrap; font-weight: 700; animation: spring-pill-glow 2.8s ease-in-out infinite; }
 @keyframes spring-pill-glow { 0%,100% { box-shadow: 0 0 6px rgba(255,190,90,.22); } 50% { box-shadow: 0 0 13px rgba(255,190,90,.55); } }
+
+/* 头部防挤压：标题永不竖排，徽章放不下时换行 */
+.brand-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.brand-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.spring-pill, .st-running-pill { flex-shrink: 0; }

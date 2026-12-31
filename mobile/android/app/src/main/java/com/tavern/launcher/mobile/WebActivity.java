@@ -14,11 +14,17 @@ import android.net.Uri;
 import android.webkit.ValueCallback;
 import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.view.Gravity;
 
 public class WebActivity extends Activity {
     private static final int FILE_CHOOSER_REQ = 1001;
@@ -26,6 +32,8 @@ public class WebActivity extends Activity {
     private WebView webView;
     private ValueCallback<Uri[]> fileChooserCallback;
     private PermissionRequest pendingMicRequest;
+    private String targetUrl;
+    private LinearLayout errorOverlay;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -38,6 +46,8 @@ public class WebActivity extends Activity {
             finish();
             return;
         }
+
+        targetUrl = url;
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.parseColor("#120c08"));
@@ -121,10 +131,71 @@ public class WebActivity extends Activity {
                 }
                 return false;
             }
+
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                if (request != null && request.isForMainFrame()) {
+                    CharSequence desc = error != null ? error.getDescription() : null;
+                    showError("无法连接 SillyTavern：" + (desc != null ? desc : "网络错误"));
+                }
+            }
+
+            @Override
+            public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse response) {
+                if (request != null && request.isForMainFrame()) {
+                    int code = response != null ? response.getStatusCode() : 0;
+                    showError("SillyTavern 返回 HTTP " + code + "（服务异常）");
+                }
+            }
         });
         root.addView(webView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
         webView.loadUrl(url);
+    }
+
+    /** 打开失败时给出可读提示与「重试」入口，避免只看到一个裸的 Internal server error */
+    private void showError(String message) {
+        if (errorOverlay != null) return;
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER);
+        box.setBackgroundColor(Color.parseColor("#120c08"));
+        box.setPadding(48, 48, 48, 48);
+
+        TextView title = new TextView(this);
+        title.setText("酒馆打开失败");
+        title.setTextColor(Color.parseColor("#e5b65b"));
+        title.setTextSize(18);
+        box.addView(title);
+
+        TextView detail = new TextView(this);
+        detail.setText(message + "\n\n可点击「重试」；若持续失败，请返回启动器，先「关闭 SillyTavern」再重新启动。");
+        detail.setTextColor(Color.parseColor("#cfc8b4"));
+        detail.setTextSize(14);
+        detail.setPadding(0, 24, 0, 24);
+        box.addView(detail);
+
+        Button retry = new Button(this);
+        retry.setText("重试");
+        retry.setOnClickListener(v -> {
+            hideError();
+            if (targetUrl != null) webView.loadUrl(targetUrl);
+        });
+        box.addView(retry);
+
+        errorOverlay = box;
+        ViewGroup root = (ViewGroup) webView.getParent();
+        if (root != null) {
+            root.addView(box, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+    }
+
+    private void hideError() {
+        if (errorOverlay == null) return;
+        ViewGroup root = (ViewGroup) webView.getParent();
+        if (root != null) root.removeView(errorOverlay);
+        errorOverlay = null;
     }
 
     @Override

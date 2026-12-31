@@ -16,13 +16,19 @@ const skip = ref<HTMLButtonElement | null>(null)
 let api: { stop: () => void } | null = null
 
 onMounted(() => {
-  api = startSpringSplash({
-    canvas: canvas.value,
-    go: go.value,
-    skip: skip.value,
-    onRecharge: () => emit('recharge'),
-    onSkip: () => emit('close'),
-  })
+  // 首屏动画初始化必须容错：任何异常都不能影响启动器主流程
+  try {
+    api = startSpringSplash({
+      canvas: canvas.value,
+      go: go.value,
+      skip: skip.value,
+      onRecharge: () => emit('recharge'),
+      onSkip: () => emit('close'),
+    })
+  } catch (err) {
+    console.warn('spring splash init failed', err)
+    emit('close')
+  }
 })
 
 onBeforeUnmount(() => {

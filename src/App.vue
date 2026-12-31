@@ -20,7 +20,6 @@ import UploadWorldInfoDialog from './components/UploadWorldInfoDialog.vue'
 import ChatDialog from './components/ChatDialog.vue'
 import OneClickCapsule from './components/OneClickCapsule.vue'
 import SpringFestivalSplash from './components/SpringFestivalSplash.vue'
-import SpringFestivalDecor from './components/SpringFestivalDecor.vue'
 import AppUpdateModal from './components/AppUpdateModal.vue'
 import { initConsoleState, consoleStatus, stopProcess, setConsoleRouter } from './lib/consoleState'
 import { checkUpdate } from './lib/updater'
@@ -190,8 +189,6 @@ onMounted(async () => {
     <Toaster />
   </Oheader>
 
-  <!-- 羊年新春特别版：灯笼 / 烟花 / 三羊开泰装饰 -->
-  <SpringFestivalDecor v-if="!isDeepTavern && springFestivalActive" />
   <!-- 羊年新春特别版：迎新春首屏动画 -->
   <SpringFestivalSplash
     v-if="springFestivalActive"
