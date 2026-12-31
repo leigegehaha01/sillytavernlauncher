@@ -1,44 +1,44 @@
 {
-  "version": "3.2.10",
-  "notes": "v3.2.10 · 修复手机端首屏无法跳过；迎新春首屏随版本发布即显示",
+  "version": "3.2.11",
+  "notes": "v3.2.11 · 关键更新：修复手机端界面挤压、装饰遮挡与首屏资源占用",
   "releasedAt": "2026-12-31",
   "websiteUrl": "https://launch.deepseektavern.com/download.html",
-  "releasePage": "https://github.com/leigegehaha01/sillytavernlauncher/releases/tag/v3.2.10",
+  "releasePage": "https://github.com/leigegehaha01/sillytavernlauncher/releases/tag/v3.2.11",
   "platforms": {
     "android": {
       "url": "https://launch.deepseektavern.com/go/android_apk",
-      "githubUrl": "https://github.com/leigegehaha01/sillytavernlauncher/releases/download/v3.2.10/Tavern-Deepseek-3.2.10-android-arm64.apk",
-      "fileName": "Tavern-Deepseek-3.2.10-android-arm64.apk",
-      "size": 155547514,
-      "sha256": "16449d29c8d3e9e507cbe258230c1d57039028b87af87a0cd85e49ccea2575de"
+      "githubUrl": "https://github.com/leigegehaha01/sillytavernlauncher/releases/download/v3.2.11/Tavern-Deepseek-3.2.11-android-arm64.apk",
+      "fileName": "Tavern-Deepseek-3.2.11-android-arm64.apk",
+      "size": 155548394,
+      "sha256": "cd4cd058c837ea3c43e094891caf095c0d7adc68e25e6b28040f37883109c010"
     },
     "windows-x64": {
       "url": "https://launch.deepseektavern.com/go/windows_x64",
-      "githubUrl": "https://github.com/leigegehaha01/sillytavernlauncher/releases/download/v3.2.10/Tavern-Deepseek-3.2.10-windows-x64-setup.exe",
-      "fileName": "Tavern-Deepseek-3.2.10-windows-x64-setup.exe",
-      "size": 190811966,
-      "sha256": "d2604fd764a268168f6e3497d41a39f2f0042297f9732cd5bbdd087b93adf536"
+      "githubUrl": "https://github.com/leigegehaha01/sillytavernlauncher/releases/download/v3.2.11/Tavern-Deepseek-3.2.11-windows-x64-setup.exe",
+      "fileName": "Tavern-Deepseek-3.2.11-windows-x64-setup.exe",
+      "size": 190822413,
+      "sha256": "fa3453bd016c9905ba9bac7351157bf8731b0168684d5b878c67327293928c00"
     },
     "windows-arm64": {
       "url": "https://launch.deepseektavern.com/go/windows_arm64",
-      "githubUrl": "https://github.com/leigegehaha01/sillytavernlauncher/releases/download/v3.2.10/Tavern-Deepseek-3.2.10-windows-arm64-setup.exe",
-      "fileName": "Tavern-Deepseek-3.2.10-windows-arm64-setup.exe",
-      "size": 186059036,
-      "sha256": "7fa97a3a33668e9a1e2b53e489c998e9203926d27566fc24b9780298b2da2a98"
+      "githubUrl": "https://github.com/leigegehaha01/sillytavernlauncher/releases/download/v3.2.11/Tavern-Deepseek-3.2.11-windows-arm64-setup.exe",
+      "fileName": "Tavern-Deepseek-3.2.11-windows-arm64-setup.exe",
+      "size": 186052427,
+      "sha256": "39e764c0f07b7ab33cf98af55dc6b4ccdbb410584442ab07707c52b3b2331322"
     },
     "macos-arm64": {
       "url": "https://launch.deepseektavern.com/go/macos_arm64",
-      "githubUrl": "https://github.com/leigegehaha01/sillytavernlauncher/releases/download/v3.2.10/Tavern-Deepseek-3.2.10-macos-arm64.dmg",
-      "fileName": "Tavern-Deepseek-3.2.10-macos-arm64.dmg",
-      "size": 282921208,
-      "sha256": "0f24490c1476dabb7404dff1cfbbafff7298150a7dfa7f0e4bad22bc4a425698"
+      "githubUrl": "https://github.com/leigegehaha01/sillytavernlauncher/releases/download/v3.2.11/Tavern-Deepseek-3.2.11-macos-arm64.dmg",
+      "fileName": "Tavern-Deepseek-3.2.11-macos-arm64.dmg",
+      "size": 278473382,
+      "sha256": "7b518263c55a795a6c7c52352ad38486a8aa12cba9c3f10dacfb33b52ca700a0"
     },
     "macos-x64": {
       "url": "https://launch.deepseektavern.com/go/macos_x64",
-      "githubUrl": "https://github.com/leigegehaha01/sillytavernlauncher/releases/download/v3.2.10/Tavern-Deepseek-3.2.10-macos-x64.dmg",
-      "fileName": "Tavern-Deepseek-3.2.10-macos-x64.dmg",
-      "size": 283197682,
-      "sha256": "ef12fe8991331472b1e100c3a85367a1c6dd0a62b46631b254eafbe1b20cd0e0"
+      "githubUrl": "https://github.com/leigegehaha01/sillytavernlauncher/releases/download/v3.2.11/Tavern-Deepseek-3.2.11-macos-x64.dmg",
+      "fileName": "Tavern-Deepseek-3.2.11-macos-x64.dmg",
+      "size": 278766358,
+      "sha256": "65810fcf30472096d2726c1f9fbf97d24086e28db2171842a73cfb1f3f5b1c3c"
     }
   }
 }

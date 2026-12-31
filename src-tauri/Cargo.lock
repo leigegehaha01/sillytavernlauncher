@@ -5667,7 +5667,7 @@ dependencies = [
 
 [[package]]
 name = "tavern-deepseek-launcher"
-version = "3.2.10"
+version = "3.2.11"
 dependencies = [
  "catch-unwind",
  "chrono",
