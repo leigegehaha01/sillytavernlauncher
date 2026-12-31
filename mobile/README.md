@@ -79,7 +79,7 @@ Android `versionCode 30212`。首次安装及从 v3.2.11 升级均使用 APK。A
 | [Tavern-Deepseek-3.2.12-android-arm64.apk](https://launch.deepseektavern.com/go/android_apk) | 146.8 MiB | `d56006c745665b93599fe17b820cef597f8bb27bc225524e0b335dba9449a170` |
 | [Tavern-Deepseek-3.2.12-android-arm64.aab](https://launch.deepseektavern.com/go/android_aab) | 144.3 MiB | `b03967677b4751eca04acfa6a34befb7d275aa3f2543ed4b295e06a1b890b013` |
 
-[GitHub 发布说明](https://github.com/leigegehaha01/sillytavernlauncher/releases/tag/v3.2.12) · [历史版本](https://launch.deepseektavern.com/mobile-history.html) · [镜像下载](https://launch.glmcoding.site/download.html)
+[GitHub 发布说明](https://github.com/leigegehaha01/sillytavernlauncher/releases/tag/v3.2.12) · [历史版本](https://launch.deepseektavern.com/mobile-history.html) · [官网下载](https://launch.deepseektavern.com/download.html)
 
 ### Android v3.2.0 新增功能（历史版本）
 - 🃏 手机端 UI 优化：底部导航「集市」更名「角色卡集市」；集市「已导入 / NSFW」筛选改为紧凑自定义复选框（不再显示为高白条）。

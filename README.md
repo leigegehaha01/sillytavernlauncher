@@ -19,7 +19,7 @@
 
 ## v3.2.12 · 启动稳定性与角色回复修复
 
-[下载 Android APK](https://launch.deepseektavern.com/go/android_apk) · [Windows 与 macOS](https://launch.deepseektavern.com/download.html) · [镜像站](https://launch.glmcoding.site/download.html) · [发布说明与 SHA-256](https://github.com/leigegehaha01/sillytavernlauncher/releases/tag/v3.2.12)
+[下载 Android APK](https://launch.deepseektavern.com/go/android_apk) · [Windows 与 macOS](https://launch.deepseektavern.com/download.html) · [手机端说明](https://launch.deepseektavern.com/mobile.html) · [发布说明与 SHA-256](https://github.com/leigegehaha01/sillytavernlauncher/releases/tag/v3.2.12)
 
 本次保留「三羊开泰」新春开屏，修复 Android 启动或打开本地酒馆时的闪退、模型已连接但角色不回复，以及 Windows ARM64 读取角色图片时的异常退出。Mac 安装包现已包含与芯片架构匹配的 Node.js。
 

@@ -25,7 +25,6 @@ import java.util.Locale;
 public final class AppUpdateManager {
     public static final String[] MANIFEST_URLS = new String[]{
             "https://launch.deepseektavern.com/update.json",
-            "https://launch.glmcoding.site/update.json",
             "https://raw.githubusercontent.com/leigegehaha01/sillytavernlauncher/main/update.json"
     };
     private static volatile String phase = "";

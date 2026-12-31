@@ -8,9 +8,8 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter};
 
-const MANIFEST_URLS: [&str; 3] = [
+const MANIFEST_URLS: [&str; 2] = [
     "https://launch.deepseektavern.com/update.json",
-    "https://launch.glmcoding.site/update.json",
     "https://raw.githubusercontent.com/leigegehaha01/sillytavernlauncher/main/update.json",
 ];
 
