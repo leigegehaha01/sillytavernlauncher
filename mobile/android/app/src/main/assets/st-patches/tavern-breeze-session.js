@@ -4,9 +4,7 @@ router.post('/tavern-breeze-session', async (req, res) => {
     try {
         const b = req.body || {};
         const dirs = req.user.directories;
-        const key = readSecret(dirs, SECRET_KEYS.CUSTOM_OPENAI_TTS)
-            || readSecret(dirs, SECRET_KEYS.CUSTOM)
-            || readSecret(dirs, SECRET_KEYS.OPENAI);
+        const key = readSecret(dirs, 'api_key_tavern_launcher');
         if (!key) return res.status(400).json({ error: '未找到酒馆专属大模型 API Key，请先在启动器登录像素酒馆账号' });
         const voice = String(b.voice || 'voc_BfHgYrij_zV1E98djBzbzgpx').trim();
         const url = 'https://deepseektavern.com/v1/tts-breeze/text-to-speech/' + encodeURIComponent(voice) + '/realtime-sessions';

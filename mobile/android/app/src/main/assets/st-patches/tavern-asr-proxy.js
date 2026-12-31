@@ -5,9 +5,7 @@ router.post('/tavern-transcribe', async (req, res) => {
         const body = req.body || {};
         if (!body.audio) return res.status(400).json({ error: '缺少音频数据' });
         const dirs = req.user.directories;
-        const key = readSecret(dirs, SECRET_KEYS.CUSTOM_OPENAI_TTS)
-            || readSecret(dirs, SECRET_KEYS.CUSTOM)
-            || readSecret(dirs, SECRET_KEYS.OPENAI);
+        const key = readSecret(dirs, 'api_key_tavern_launcher');
         if (!key) return res.status(400).json({ error: '未找到酒馆专属大模型 API Key，请先在启动器登录像素酒馆账号' });
         const b64 = String(body.audio).includes(',') ? String(body.audio).split(',')[1] : String(body.audio);
         const buf = Buffer.from(b64, 'base64');

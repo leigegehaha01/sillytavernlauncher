@@ -49,9 +49,19 @@ Java_com_tavern_launcher_mobile_NativeNode_startNode(
         if (js) env->DeleteLocalRef(js);
     }
 
+    // libuv calculates the process-title capacity from argv[0] to the end of
+    // argv[argc-1]. Supply one writable buffer, as on a normal process launch.
+    size_t bytes = 0;
+    for (const auto& arg : args) bytes += arg.size() + 1;
+    std::vector<char> storage(bytes);
     std::vector<char*> argv;
-    argv.reserve(args.size() + 1);
-    for (auto& s : args) argv.push_back(const_cast<char*>(s.c_str()));
+    argv.reserve(static_cast<size_t>(argc) + 1);
+    char* cursor = storage.data();
+    for (const auto& arg : args) {
+        argv.push_back(cursor);
+        std::memcpy(cursor, arg.c_str(), arg.size() + 1);
+        cursor += arg.size() + 1;
+    }
     argv.push_back(nullptr);
 
     LOGI("Starting Node.js runtime with %d args, cwd=%s", (int)args.size(), work_dir ? work_dir : "");

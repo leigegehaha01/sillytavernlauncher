@@ -1,0 +1,37 @@
+[
+  {
+    "file": "src/server-startup.js",
+    "anchor": "export function setupPrivateEndpoints(app) {",
+    "replace": "import { installLauncherChat } from './launcher-chat.mjs';\nexport function setupPrivateEndpoints(app) {\n    installLauncherChat(app);"
+  },
+  {
+    "file": "public/script.js",
+    "anchor": "export function getRequestHeaders({ omitContentType = false } = {}) {\n    const headers = {",
+    "replace": "export function getRequestHeaders({ omitContentType = false } = {}) {\n    const headers = {\n        ...(settingsReady && { 'X-Tavern-Chat-Revision': accountStorage.getItem('tavernLauncherChatRevision') || 'initial' }),"
+  },
+  {
+    "file": "public/script.js",
+    "anchor": "const result = await fetch('api/ping', {\n            method: 'POST',\n            headers: getRequestHeaders({ omitContentType: true }),\n        });",
+    "replace": "const result = await fetch('/api/launcher-chat/ready', {\n            method: 'POST',\n            headers: getRequestHeaders({ omitContentType: true }),\n        });\n        if (result.status === 409) {\n            toastr.warning('启动器已更换聊天配置。请先复制草稿，刷新本页后再发送。', '聊天配置已更新', { timeOut: 12000, preventDuplicates: true });\n            return null;\n        }"
+  },
+  {
+    "file": "public/script.js",
+    "anchor": "const pingResult = await pingServer();",
+    "replace": "const pingResult = await pingServer();\n        if (pingResult === null) {\n            unblockGeneration(type);\n            return;\n        }"
+  },
+  {
+    "file": "public/script.js",
+    "anchor": "if (!dryRun && !hasBackendConnection) {\n        is_send_press = false;",
+    "replace": "if (!dryRun && !hasBackendConnection) {\n        if (type !== 'quiet') toastr.warning('请在启动器的 API 连接页应用模型，刷新酒馆后再发送。', '暂未连接到聊天 API', { preventDuplicates: true });\n        is_send_press = false;"
+  },
+  {
+    "file": "src/endpoints/backends/chat-completions.js",
+    "anchor": "console.debug('Chat Completion request:', requestBody);\n\n        const fetchResponse = await fetch(endpointUrl, config);",
+    "replace": "if (request.launcherResponses && !isTextCompletion) {\n            const { sendResponsesChat } = await import('../../launcher-responses.mjs');\n            return await sendResponsesChat(fetch, apiUrl, config, requestBody, response);\n        }\n\n        console.debug('Chat Completion request:', requestBody);\n\n        const fetchResponse = await fetch(endpointUrl, config);"
+  },
+  {
+    "file": "public/scripts/extensions/tts/elevenlabs.js",
+    "anchor": "            await this.checkReady();\n            console.debug('ElevenLabs: Settings loaded');",
+    "replace": "            if (secret_state[SECRET_KEYS.ELEVENLABS]) {\n                await this.checkReady();\n                console.debug('ElevenLabs: Settings loaded');\n            }"
+  }
+]

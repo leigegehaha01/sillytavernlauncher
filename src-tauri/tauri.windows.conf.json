@@ -1,1 +1,1 @@
-{ "build": { "beforeBuildCommand": "" }, "bundle": { "targets": ["nsis"] } }
+{ "build": { "beforeBuildCommand": "node scripts/prepare-chat.mjs && npx vite build" }, "bundle": { "targets": ["nsis"] } }

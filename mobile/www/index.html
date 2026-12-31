@@ -22,13 +22,13 @@
     </div>
     <div class="brand-text">
       <div class="brand-title">酒馆一键启动器</div>
-      <div class="brand-sub">Tavern Launcher · 移动版 <span class="ver">v3.2.11</span></div>
+      <div class="brand-sub">Tavern Launcher · 移动版 <span class="ver">v3.2.12</span></div>
     </div>
     <span class="spring-pill">🐑 新春版</span>
     <span class="st-running-pill hidden" id="stRunningPill"><i></i>酒馆已启动</span>
   </header>
 
-  <div class="marquee-bar" id="marqueeBar" role="button" aria-label="像素酒馆双十二充值活动">
+  <div class="marquee-bar" id="marqueeBar" role="button" aria-label="像素酒馆迎新春充值活动">
     <div class="marquee-track">
       <span>🧧 迎新春充值活动：2027 年 1 月 1 日生效 · 充值 500 以上 9 折 · 1000 以上 8.5 折 · 2000 以上 7.5 折！多充值多打折哦 · 活动至正月十五（2 月 20 日） · 点击进入像素酒馆 →</span>
       <span aria-hidden="true">🧧 迎新春充值活动：2027 年 1 月 1 日生效 · 充值 500 以上 9 折 · 1000 以上 8.5 折 · 2000 以上 7.5 折！多充值多打折哦 · 活动至正月十五（2 月 20 日） · 点击进入像素酒馆 →</span>
@@ -82,7 +82,7 @@
           <button id="btnRefresh" class="btn btn-ghost">↻ 刷新状态</button>
         </div>
         <div class="open-hint">
-          💡 推荐使用「应用内打开 SillyTavern」。部分手机浏览器会隔离本地 Cookie / 存储，导致 API 配置、角色卡、世界书等无法生效；如果使用浏览器打开后看不到配置，请改用应用内打开。
+          💡 应用内和外部浏览器都能访问本机酒馆。更换 API 或模型后，请先刷新已打开的酒馆页面。
         </div>
 
         <details class="details">
@@ -128,8 +128,8 @@
           <summary>使用说明</summary>
           <ul class="tips">
             <li>点击「启动本地 SillyTavern」后，应用会以前台服务方式保持本地服务运行；通知栏会显示运行通知。</li>
-            <li>启动完成后优先点击「应用内打开 SillyTavern」，配置、角色卡和登录状态都保留在当前应用 WebView 中。</li>
-            <li>如果使用外部浏览器打开，本地配置可能不生效；此时请回到应用内打开，或重新启动一次本地 SillyTavern。</li>
+            <li>启动完成后，可选择应用内打开或使用手机浏览器打开本机酒馆。</li>
+            <li>应用新模型后，先复制未发送的草稿，再刷新已打开的酒馆页面。</li>
             <li>如果提示登录 SillyTavern，请先在 SillyTavern 登录页创建默认用户账号。</li>
             <li>退出应用或从最近任务划掉应用后，本地 SillyTavern 会停止运行，需要重新启动。</li>
           </ul>
@@ -140,7 +140,7 @@
         <button id="btnCheckAppUpdate" class="btn btn-ghost btn-sm">↻ 检查应用更新</button>
         <button id="btnExit" class="btn btn-danger-ghost">退出应用</button>
       </div>
-      <div class="footer-note">酒馆一键启动器 Tavern Launcher · 移动版 v3.2.11 · 🐑 羊年新春特别版</div>
+      <div class="footer-note">酒馆一键启动器 Tavern Launcher · 移动版 v3.2.12 · 🐑 羊年新春特别版</div>
     </section>
 
     <!-- ============ Tab 2: 角色卡集市 ============ -->
@@ -272,7 +272,7 @@
             <button id="btnApplyTavern" class="btn btn-primary">⚡ 应用此模型到 SillyTavern</button>
             <button id="btnFetchTavernModels" class="btn btn-ghost">↻ 刷新模型列表</button>
           </div>
-          <div id="tavernApplyMsg" class="status-message">应用后会把模型、URL、API Key 写入本地 SillyTavern（上下文 1M / 最大回复 2w / 自动连接）。建议应用后点击「应用内打开 SillyTavern」查看；在浏览器打开时配置可能不生效。</div>
+          <div id="tavernApplyMsg" class="status-message">应用后会把模型、URL、API Key 写入本地 SillyTavern（上下文 1M / 最大回复 2w / 自动连接）。如果已经打开酒馆，请刷新页面后再发送消息。</div>
           <button id="btnOpenInAppFromApi" class="btn btn-primary btn-main hidden">📱 应用内打开 SillyTavern 查看效果</button>
         </div>
       </section>

@@ -1,6 +1,7 @@
 use crate::types::{ExtensionInfo, ExtensionManifest};
 use crate::utils::get_config_path;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::fs;
 use tauri::Emitter;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::Command as TokioCommand;
@@ -28,6 +29,38 @@ fn is_official_extension(manifest: &ExtensionManifest) -> bool {
         }
     }
     true
+}
+
+/// ST 发现用户扩展时只扫描 default-user/extensions 的直接子目录。
+/// 旧版启动器额外创建了一层 third-party。仅移动有清单且无重名冲突的目录。
+pub(crate) fn migrate_legacy_user_extensions(st_data: &Path) {
+    let root = st_data.join("default-user/extensions");
+    let legacy = root.join("third-party");
+    if root.is_symlink() || legacy.is_symlink() || legacy.join("manifest.json").exists()
+        || legacy.join("manifest.json.disable").exists()
+    {
+        return;
+    }
+    let Ok(entries) = fs::read_dir(&legacy) else { return };
+    for entry in entries.flatten() {
+        let from = entry.path();
+        let to = root.join(entry.file_name());
+        if !entry.file_type().is_ok_and(|t| t.is_dir()) || to.symlink_metadata().is_ok() {
+            continue;
+        }
+        let manifest = ["manifest.json", "manifest.json.disable"]
+            .iter().map(|name| from.join(name)).find(|path| path.is_file() && !path.is_symlink());
+        if let Some(path) = manifest {
+            if fs::read(path).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+                .is_some_and(|v| v.is_object())
+            {
+                if let Err(e) = fs::rename(from, to) {
+                    tracing::warn!("迁移用户扩展失败: {}", e);
+                }
+            }
+        }
+    }
+    let _ = fs::remove_dir(legacy); // 仅删除空目录
 }
 
 /// 获取酒馆根目录
@@ -84,13 +117,42 @@ pub async fn install_extension_zip(
         scope,
         version.version
     );
-    let data_dir = get_config_path(&app)
-        .parent()
-        .unwrap_or(&std::path::PathBuf::from("."))
-        .to_path_buf();
-
     let file = std::fs::File::open(&zip_path).map_err(|e| e.to_string())?;
-    let mut archive = zip::ZipArchive::new(file).map_err(|e| e.to_string())?;
+    install_archive(app, file, zip_path, scope, version).await
+}
+
+async fn install_archive<R: std::io::Read + std::io::Seek + Send + 'static>(
+    app: tauri::AppHandle,
+    reader: R,
+    zip_path: String,
+    scope: String,
+    version: crate::types::LocalTavernItem,
+) -> Result<(), String> {
+    let app_clone = app.clone();
+    let scope_clone = scope.clone();
+    let (final_id, extract_target, is_third_party) = tokio::task::spawn_blocking(move || {
+        extract_archive(&app_clone, reader, &zip_path, &scope_clone, &version)
+    }).await.map_err(|e| e.to_string())??;
+    if is_third_party && crate::config::read_app_config_from_disk(&app).auto_repair_git {
+        let exact_dir = extract_target.to_string_lossy().to_string();
+        let dummy_pid = std::sync::Arc::new(tokio::sync::Mutex::new(None::<u32>));
+        if let Err(e) = repair_extension_git_inner(app.clone(), dummy_pid, final_id, scope, Some(exact_dir)).await {
+            tracing::warn!("自动修复 Git 环境失败: {}", e);
+            let _ = app.emit("git-install-log", format!("自动修复 Git 环境失败: {}", e));
+        }
+    }
+    Ok(())
+}
+
+fn extract_archive<R: std::io::Read + std::io::Seek>(
+    app: &tauri::AppHandle,
+    reader: R,
+    zip_path: &str,
+    scope: &str,
+    version: &crate::types::LocalTavernItem,
+) -> Result<(String, PathBuf, bool), String> {
+    let data_dir = get_config_path(app).parent().unwrap_or(Path::new(".")).to_path_buf();
+    let mut archive = zip::ZipArchive::new(reader).map_err(|e| e.to_string())?;
 
     // ── 第一步：读取 manifest，判断官方 / 第三方 ──────────────────────────────
     let mut manifest_opt: Option<ExtensionManifest> = None;
@@ -104,36 +166,14 @@ pub async fn install_extension_zip(
             break;
         }
     }
-    // 重新打开 archive（已被消耗）
-    let file2 = std::fs::File::open(&zip_path).map_err(|e| e.to_string())?;
-    let mut archive = zip::ZipArchive::new(file2).map_err(|e| e.to_string())?;
-
-    let is_official = manifest_opt
-        .as_ref()
-        .map(is_official_extension)
-        .unwrap_or(false);
-
-    // ── 第二步：根据官方 / 第三方决定安装目录 ─────────────────────────────────
-    // 官方扩展：无论用户选择 scope，统一安装到全局 public/scripts/extensions/{id}
-    // 第三方扩展：按 scope 安装到对应的 third-party/{id}
-    let (target_dir, is_third_party) = if is_official {
-        let st_dir = get_st_dir(&version, &data_dir)?;
-        let dir = st_dir.join("public").join("scripts").join("extensions");
-        (dir, false)
-    } else if scope == "user" {
-        let dir = crate::utils::get_st_data_dir(&app)
-            .join("default-user")
-            .join("extensions")
-            .join("third-party");
-        (dir, true)
+    let manifest = manifest_opt.ok_or("找不到有效的扩展 manifest.json")?;
+    let is_third_party = !is_official_extension(&manifest);
+    // 未声明仓库地址的本地 ZIP 也可能是第三方插件。用户安装范围始终优先。
+    let target_dir = if scope == "user" {
+        crate::utils::get_st_data_dir(app).join("default-user/extensions")
     } else {
-        let st_dir = get_st_dir(&version, &data_dir)?;
-        let dir = st_dir
-            .join("public")
-            .join("scripts")
-            .join("extensions")
-            .join("third-party");
-        (dir, true)
+        let dir = get_st_dir(version, &data_dir)?.join("public/scripts/extensions");
+        if is_third_party { dir.join("third-party") } else { dir }
     };
 
     if !target_dir.exists() {
@@ -200,19 +240,26 @@ pub async fn install_extension_zip(
         trimmed
     };
 
-    let extract_target = target_dir.join(&final_id);
-
-    if !extract_target.exists() {
-        std::fs::create_dir_all(&extract_target).map_err(|e| e.to_string())?;
+    let manifest_name = if single_root {
+        format!("{}/manifest.json", final_id)
+    } else {
+        "manifest.json".to_string()
+    };
+    if archive.by_name(&manifest_name).is_err() {
+        return Err("扩展清单必须位于 ZIP 顶层或唯一根目录下".into());
     }
-
-    // ── 第四步：解压文件 ───────────────────────────────────────────────────────
-    // 重新打开 archive（检测 root_dir 时已遍历）
-    let file3 = std::fs::File::open(&zip_path).map_err(|e| e.to_string())?;
-    let mut archive = zip::ZipArchive::new(file3).map_err(|e| e.to_string())?;
+    let extract_target = target_dir.join(&final_id);
+    if extract_target.is_symlink() {
+        return Err("扩展目标目录不能为符号链接".into());
+    }
+    std::fs::create_dir_all(&extract_target).map_err(|e| e.to_string())?;
+    let disabled = extract_target.join("manifest.json.disable").exists();
 
     for i in 0..archive.len() {
         let mut file = archive.by_index(i).map_err(|e| e.to_string())?;
+        if file.name().starts_with("__MACOSX/") || file.name().ends_with(".DS_Store") {
+            continue;
+        }
         let outpath = match file.enclosed_name() {
             Some(path) => path.to_owned(),
             None => continue,
@@ -232,8 +279,18 @@ pub async fn install_extension_zip(
             continue;
         }
 
-        let target_path = extract_target.join(&stripped_path);
-
+        let mut target_path = extract_target.clone();
+        for part in stripped_path.components() {
+            let std::path::Component::Normal(name) = part else { return Err("扩展文件路径无效".into()) };
+            target_path.push(name);
+            if target_path.is_symlink() {
+                return Err("扩展文件不能覆盖符号链接".into());
+            }
+        }
+        if disabled && stripped_path == Path::new("manifest.json") {
+            target_path = extract_target.join("manifest.json.disable");
+            if target_path.is_symlink() { return Err("扩展清单不能覆盖符号链接".into()); }
+        }
         if (*file.name()).ends_with('/') {
             std::fs::create_dir_all(&target_path).map_err(|e| e.to_string())?;
         } else {
@@ -247,36 +304,7 @@ pub async fn install_extension_zip(
         }
     }
 
-    // ── 第五步：自动修复（仅第三方扩展）──────────────────────────────────────
-    if is_third_party {
-        let config = crate::config::read_app_config_from_disk(&app);
-        if config.auto_repair_git {
-            let repair_scope = if is_official {
-                "global".to_string()
-            } else {
-                scope.clone()
-            };
-            let exact_dir = extract_target.to_string_lossy().to_string();
-            let dummy_pid = std::sync::Arc::new(tokio::sync::Mutex::new(None::<u32>));
-            match repair_extension_git_inner(
-                app,
-                dummy_pid,
-                final_id,
-                repair_scope,
-                Some(exact_dir),
-            )
-            .await
-            {
-                Ok(true) => tracing::info!("自动修复 Git 环境成功（在线）"),
-                Ok(false) => tracing::info!("自动修复 Git 环境完成（离线保底）"),
-                Err(e) => tracing::warn!("自动修复 Git 环境失败: {}", e),
-            }
-        }
-    } else {
-        tracing::info!("官方扩展，跳过自动修复 Git 环境");
-    }
-
-    Ok(())
+    Ok((final_id, extract_target, is_third_party && !disabled))
 }
 
 #[tauri::command]
@@ -383,16 +411,10 @@ pub async fn get_extensions(
             }
         };
 
-        // 1. 用户扩展
-        // default-user/extensions/ 和 default-user/extensions/third-party/ 都是官方原定用户级第三方扩展的位置
-        // 两个目录都用 is_system=false 扫描，但安装时会根据 manifest 判断是否为官方扩展
-        let user_extensions_dir = crate::utils::get_st_data_dir(&app_clone)
-            .join("default-user")
-            .join("extensions");
-        scan_dir(&user_extensions_dir, false, "user", &mut extensions);
-
-        let user_third_party_dir = user_extensions_dir.join("third-party");
-        scan_dir(&user_third_party_dir, false, "user", &mut extensions);
+        // 与 SillyTavern 的扩展发现逻辑一致。
+        let st_data = crate::utils::get_st_data_dir(&app_clone);
+        migrate_legacy_user_extensions(&st_data);
+        scan_dir(&st_data.join("default-user/extensions"), false, "user", &mut extensions);
 
         // 2. 全局官方 + 第三方扩展
         let global_official_dir = if version.path.is_empty() {
@@ -704,186 +726,7 @@ pub async fn install_extension_zip_from_bytes(
         return Err("只支持 zip 扩展包".to_string());
     }
 
-    let app_clone = app.clone();
-    let scope_clone = scope.clone();
-    let bytes_clone = bytes.clone();
-
-    let (final_id, is_third_party, extract_target_str) =
-        tokio::task::spawn_blocking(move || -> Result<(String, bool, String), String> {
-            let data_dir = get_config_path(&app_clone)
-                .parent()
-                .unwrap_or(&std::path::PathBuf::from("."))
-                .to_path_buf();
-
-            // ── 第一步：读取 manifest，判断官方 / 第三方 ─────────────────────────
-            let reader = std::io::Cursor::new(bytes_clone.clone());
-            let mut archive = zip::ZipArchive::new(reader).map_err(|e| e.to_string())?;
-
-            let mut manifest_opt: Option<ExtensionManifest> = None;
-            for i in 0..archive.len() {
-                let mut f = archive.by_index(i).map_err(|e| e.to_string())?;
-                let name = f.name().to_string();
-                if name == "manifest.json" || name.ends_with("/manifest.json") {
-                    let mut contents = String::new();
-                    std::io::Read::read_to_string(&mut f, &mut contents)
-                        .map_err(|e| e.to_string())?;
-                    manifest_opt = serde_json::from_str::<ExtensionManifest>(&contents).ok();
-                    break;
-                }
-            }
-
-            let is_official = manifest_opt
-                .as_ref()
-                .map(is_official_extension)
-                .unwrap_or(false);
-
-            // ── 第二步：根据官方 / 第三方决定安装目录 ────────────────────────────
-            let (target_dir, is_third_party) = if is_official {
-                let st_dir = get_st_dir(&version, &data_dir)?;
-                let dir = st_dir.join("public").join("scripts").join("extensions");
-                (dir, false)
-            } else if scope_clone == "user" {
-                let dir = crate::utils::get_st_data_dir(&app_clone)
-                    .join("default-user")
-                    .join("extensions")
-                    .join("third-party");
-                (dir, true)
-            } else {
-                let st_dir = get_st_dir(&version, &data_dir)?;
-                let dir = st_dir
-                    .join("public")
-                    .join("scripts")
-                    .join("extensions")
-                    .join("third-party");
-                (dir, true)
-            };
-
-            if !target_dir.exists() {
-                std::fs::create_dir_all(&target_dir).map_err(|e| e.to_string())?;
-            }
-
-            // ── 第三步：检测 zip 内根目录 ─────────────────────────────────────────
-            let reader2 = std::io::Cursor::new(bytes_clone.clone());
-            let mut archive = zip::ZipArchive::new(reader2).map_err(|e| e.to_string())?;
-
-            let mut root_dir: Option<String> = None;
-            let mut single_root = true;
-
-            for i in 0..archive.len() {
-                let file = archive.by_index(i).map_err(|e| e.to_string())?;
-                let name = file.name().to_string();
-                let first = name.split('/').next().unwrap_or("").to_string();
-
-                if root_dir.is_none() {
-                    root_dir = Some(first.clone());
-                } else if root_dir.as_ref().unwrap() != &first {
-                    single_root = false;
-                    break;
-                }
-            }
-
-            let file_stem = std::path::Path::new(&filename)
-                .file_stem()
-                .unwrap_or(std::ffi::OsStr::new("extension"))
-                .to_string_lossy()
-                .to_string();
-
-            let mut final_id = file_stem.clone();
-            if single_root {
-                if let Some(root) = root_dir {
-                    let r = root.trim_end_matches('/');
-                    if !r.is_empty() {
-                        final_id = r.to_string();
-                    }
-                }
-            }
-
-            let extract_target = target_dir.join(&final_id);
-
-            if !extract_target.exists() {
-                std::fs::create_dir_all(&extract_target).map_err(|e| e.to_string())?;
-            }
-
-            // ── 第四步：解压文件 ──────────────────────────────────────────────────
-            let reader3 = std::io::Cursor::new(bytes_clone);
-            let mut archive = zip::ZipArchive::new(reader3).map_err(|e| e.to_string())?;
-
-            for i in 0..archive.len() {
-                let mut file = archive.by_index(i).map_err(|e| e.to_string())?;
-                let outpath = match file.enclosed_name() {
-                    Some(p) => p.to_owned(),
-                    None => continue,
-                };
-
-                // 如果 zip 内部有根目录，解压时去掉那一层
-                let target_path = if single_root {
-                    let mut components = outpath.components();
-                    components.next(); // 跳过根目录
-                    let stripped = components.as_path();
-                    if stripped.as_os_str().is_empty() {
-                        continue;
-                    }
-                    extract_target.join(stripped)
-                } else {
-                    extract_target.join(&outpath)
-                };
-
-                if file.name().ends_with('/') {
-                    std::fs::create_dir_all(&target_path).map_err(|e| e.to_string())?;
-                } else {
-                    if let Some(p) = target_path.parent() {
-                        if !p.exists() {
-                            std::fs::create_dir_all(p).map_err(|e| e.to_string())?;
-                        }
-                    }
-                    let mut outfile =
-                        std::fs::File::create(&target_path).map_err(|e| e.to_string())?;
-                    std::io::copy(&mut file, &mut outfile).map_err(|e| e.to_string())?;
-                }
-            }
-
-            Ok((
-                final_id,
-                is_third_party,
-                extract_target.to_string_lossy().to_string(),
-            ))
-        })
-        .await
-        .map_err(|e| e.to_string())??;
-
-    // ── 第五步：自动修复（仅第三方扩展）─────────────────────────────────────
-    if is_third_party {
-        let config = crate::config::read_app_config_from_disk(&app);
-        if config.auto_repair_git {
-            let dummy_pid = std::sync::Arc::new(tokio::sync::Mutex::new(None::<u32>));
-            match repair_extension_git_inner(
-                app.clone(),
-                dummy_pid,
-                final_id,
-                scope,
-                Some(extract_target_str),
-            )
-            .await
-            {
-                Ok(true) => tracing::info!("自动修复 Git 环境成功（在线）"),
-                Ok(false) => tracing::info!("自动修复 Git 环境完成（离线保底）"),
-                Err(e) => {
-                    let _ = app.emit(
-                        "git-install-log",
-                        format!(
-                            "[{}] ! 自动修复 Git 环境失败: {}",
-                            chrono::Local::now().format("%H:%M:%S"),
-                            e
-                        ),
-                    );
-                }
-            }
-        }
-    } else {
-        tracing::info!("官方扩展，跳过自动修复 Git 环境");
-    }
-
-    Ok(())
+    install_archive(app, std::io::Cursor::new(bytes), filename, scope, version).await
 }
 
 #[tauri::command]
@@ -928,12 +771,10 @@ pub async fn install_extension_git(
         .trim_end_matches(".git")
         .to_string();
 
-    // 确定安装父目录 (根据用户要求，统一放在 third-party 下)
+    // 仅全局第三方扩展使用 third-party 子目录。
     let target_parent = if scope == "user" {
         crate::utils::get_st_data_dir(&app_handle)
-            .join("default-user")
-            .join("extensions")
-            .join("third-party")
+            .join("default-user/extensions")
     } else {
         if version.version.is_empty() {
             return Err("未指定酒馆版本，无法安装全局扩展".to_string());
@@ -1186,9 +1027,7 @@ async fn repair_extension_git_inner(
         PathBuf::from(dp)
     } else if scope == "user" {
         crate::utils::get_st_data_dir(&app_handle)
-            .join("default-user")
-            .join("extensions")
-            .join("third-party")
+            .join("default-user/extensions")
             .join(&id)
     } else {
         let st_dir = if !config.sillytavern.version.path.is_empty() {
@@ -1481,4 +1320,33 @@ async fn repair_extension_git_inner(
     );
 
     Ok(false) // false = 离线保底（非完整修复）
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn migrate_only_discoverable_extensions_and_keep_disabled_and_colliding_copies() {
+        let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        let dir = root.join("default-user/extensions");
+        let legacy = dir.join("third-party");
+        for name in ["enabled", "disabled", "duplicate", "other"] {
+            fs::create_dir_all(legacy.join(name)).unwrap();
+        }
+        fs::create_dir_all(dir.join("duplicate")).unwrap();
+        fs::write(dir.join("duplicate/manifest.json"), b"mine").unwrap();
+        fs::write(legacy.join("duplicate/manifest.json"), b"{}").unwrap();
+        fs::write(legacy.join("enabled/manifest.json"), b"{}").unwrap();
+        fs::write(legacy.join("disabled/manifest.json.disable"), b"{}").unwrap();
+        migrate_legacy_user_extensions(&root);
+        migrate_legacy_user_extensions(&root);
+        assert!(dir.join("enabled/manifest.json").is_file());
+        assert!(dir.join("disabled/manifest.json.disable").is_file());
+        assert!(!dir.join("disabled/manifest.json").exists());
+        assert!(legacy.join("other").is_dir());
+        assert!(legacy.join("duplicate/manifest.json").is_file());
+        assert_eq!(fs::read(dir.join("duplicate/manifest.json")).unwrap(), b"mine");
+        fs::remove_dir_all(root).unwrap();
+    }
 }

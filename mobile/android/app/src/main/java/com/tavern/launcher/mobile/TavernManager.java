@@ -18,6 +18,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.RandomAccessFile;
 import java.net.HttpURLConnection;
+import java.net.InetSocketAddress;
+import java.net.Proxy;
+import java.net.Socket;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
@@ -41,6 +44,8 @@ public final class TavernManager {
     private static final Object LOCK = new Object();
     private static Context appContext;
     private static File filesDir;
+    private static int bootCount = -1;
+    private static long installedAt = -1;
 
     private static volatile boolean extracting = false;
     private static volatile boolean starting = false;
@@ -56,6 +61,16 @@ public final class TavernManager {
         if (appContext == null) {
             appContext = ctx.getApplicationContext();
             filesDir = appContext.getFilesDir();
+            // The service cannot survive a reboot or package replacement. Cache
+            // these once in each process, outside the UI polling loop.
+            try {
+                bootCount = android.provider.Settings.Global.getInt(appContext.getContentResolver(),
+                        android.provider.Settings.Global.BOOT_COUNT, -1);
+            } catch (RuntimeException ignored) {}
+            try {
+                installedAt = appContext.getPackageManager()
+                        .getPackageInfo(appContext.getPackageName(), 0).lastUpdateTime;
+            } catch (Exception ignored) {}
         }
     }
 
@@ -375,7 +390,7 @@ public final class TavernManager {
                 conn.setInstanceFollowRedirects(false);
                 conn.setConnectTimeout(timeoutSec * 1000);
                 conn.setReadTimeout(timeoutSec * 1000);
-                conn.setRequestProperty("User-Agent", "TavernLauncherMobile/3.2.8");
+                conn.setRequestProperty("User-Agent", "TavernLauncherMobile/" + BuildConfig.VERSION_NAME);
                 conn.setRequestProperty("Accept", "application/json, */*");
                 int code = conn.getResponseCode();
                 if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
@@ -458,7 +473,7 @@ public final class TavernManager {
         }
     }
 
-    private static String sha256File(File f) throws Exception {
+    static String sha256File(File f) throws Exception {
         java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
         try (InputStream in = new FileInputStream(f)) {
             byte[] buf = new byte[64 * 1024]; int n;
@@ -512,7 +527,7 @@ public final class TavernManager {
                         conn.setInstanceFollowRedirects(false);
                         conn.setConnectTimeout(20000);
                         conn.setReadTimeout(60000);
-                        conn.setRequestProperty("User-Agent", "TavernLauncherMobile/3.2.8");
+                        conn.setRequestProperty("User-Agent", "TavernLauncherMobile/" + BuildConfig.VERSION_NAME);
                         conn.setRequestProperty("Accept", "application/zip, application/octet-stream, */*");
                         int code = conn.getResponseCode();
                         if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
@@ -635,22 +650,13 @@ public final class TavernManager {
     private static void writeStatusFile(JSONObject s) {
         if (filesDir == null || s == null) return;
         try {
-            File target = statusFile();
-            File tmp = new File(filesDir, "st_status.json.tmp." + android.os.Process.myPid());
-            try (FileOutputStream fos = new FileOutputStream(tmp)) {
-                fos.write(s.toString().getBytes(StandardCharsets.UTF_8));
-                fos.getFD().sync();
-            }
-            //noinspection ResultOfMethodCallIgnored
-            if (target.exists()) target.delete();
-            if (!tmp.renameTo(target)) {
-                try (FileOutputStream fos = new FileOutputStream(target)) {
-                    fos.write(s.toString().getBytes(StandardCharsets.UTF_8));
-                }
-                //noinspection ResultOfMethodCallIgnored
-                tmp.delete();
-            }
-        } catch (Exception ignored) {}
+            s.put("statusBuild", BuildConfig.VERSION_CODE);
+            s.put("statusBoot", bootCount);
+            s.put("statusInstall", installedAt);
+            writeFileAtomic(statusFile(), s.toString());
+        } catch (IOException | org.json.JSONException e) {
+            Log.w(TAG, "Cannot persist service status", e);
+        }
     }
 
     /** 服务进程写入状态快照，供主进程 UI 读取（TavernService 运行在独立 :tavern 进程） */
@@ -667,6 +673,7 @@ public final class TavernManager {
             s.put("running", true);
             s.put("ready", false);
             s.put("busy", true);
+            s.put("pending", true);
             s.put("progress", 0);
             s.put("progressText", "正在启动 SillyTavern…");
             s.put("error", "");
@@ -702,6 +709,9 @@ public final class TavernManager {
 
     public static void markStoppedForService() {
         synchronized (LOCK) {
+            // Preserve a startup error for the launcher when stopSelf terminates
+            // the Node process. An explicit Stop clears it from the UI process.
+            if (error != null) return;
             extracting = false;
             starting = false;
             running = false;
@@ -713,33 +723,38 @@ public final class TavernManager {
         markStopped();
     }
 
-    private static boolean isPidAlive(int pid) {
+    /** Returns -1 if an OEM hides our process list, 0 if known stopped. */
+    static int servicePid() {
         try {
             ActivityManager am = (ActivityManager) appContext.getSystemService(Context.ACTIVITY_SERVICE);
-            if (am == null) return true;
-            List<ActivityManager.RunningAppProcessInfo> ps = am.getRunningAppProcesses();
-            if (ps == null) return true;
-            for (ActivityManager.RunningAppProcessInfo p : ps) {
-                if (p.pid == pid) return true;
+            if (am == null) return -1;
+            List<ActivityManager.RunningAppProcessInfo> processes = am.getRunningAppProcesses();
+            if (processes == null || processes.isEmpty()) return -1;
+            String name = appContext.getPackageName() + ":tavern";
+            for (ActivityManager.RunningAppProcessInfo p : processes) {
+                if (name.equals(p.processName)) return p.pid;
             }
-            return false;
-        } catch (Throwable t) {
-            return true;
+            return 0;
+        } catch (RuntimeException e) {
+            return -1;
         }
+    }
+
+    private static boolean isPidAlive(int pid) {
+        int current = servicePid();
+        return current < 0 || current == pid;
+    }
+
+    private static boolean pendingExpired(JSONObject state) {
+        if (!state.optBoolean("pending")) return false;
+        long age = System.currentTimeMillis() - state.optLong("updatedAt", 0);
+        return age < 0 || age > 15_000;
     }
 
     private static boolean isStBusy() {
         if (ready || starting || extracting) return true;
-        try {
-            File f = statusFile();
-            if (f.isFile()) {
-                JSONObject s = new JSONObject(readFile(f));
-                int pid = s.optInt("pid", 0);
-                if (pid > 0 && pid != android.os.Process.myPid() && !isPidAlive(pid)) return false;
-                return s.optBoolean("extracting") || s.optBoolean("starting") || s.optBoolean("ready") || s.optBoolean("running");
-            }
-        } catch (Exception ignored) {}
-        return false;
+        JSONObject s = getStatus().optJSONObject("state");
+        return s != null && (s.optBoolean("busy") || s.optBoolean("ready") || s.optBoolean("running"));
     }
 
     public static JSONObject getStatus() {
@@ -747,7 +762,16 @@ public final class TavernManager {
         JSONObject s = null;
         try {
             File f = statusFile();
-            if (f.isFile()) s = new JSONObject(readFile(f));
+            if (f.isFile()) {
+                JSONObject saved = new JSONObject(readFile(f));
+                int boot = saved.optInt("statusBoot", -1);
+                long install = saved.optLong("statusInstall", -1);
+                if (saved.optInt("statusBuild", -1) == BuildConfig.VERSION_CODE
+                        && (boot < 0 || bootCount < 0 || boot == bootCount)
+                        && (install < 0 || installedAt < 0 || install == installedAt)) {
+                    s = saved;
+                }
+            }
         } catch (Exception ignored) {}
         if (s == null) s = buildStatusState();
         try {
@@ -759,11 +783,13 @@ public final class TavernManager {
             s.put("activeVersion", getActiveVersion());
             if (!s.has("dataDir")) s.put("dataDir", filesDir == null ? "" : getDataDir().getAbsolutePath());
             s.put("busy", s.optBoolean("extracting") || s.optBoolean("starting"));
-            // 服务进程已不存在（例如被系统回收或用户关闭）→ 修正为未启动
+            // Never overwrite service-owned state from a read. A short HTTP
+            // timeout while Node is busy does not mean the service has exited.
             int pid = s.optInt("pid", 0);
-            boolean procDead = pid > 0 && pid != android.os.Process.myPid() && !isPidAlive(pid);
-            boolean activeClaim = s.optBoolean("ready") || s.optBoolean("running");
-            if (procDead || (activeClaim && !s.optBoolean("busy") && !httpReady())) {
+            boolean pending = s.optBoolean("pending");
+            boolean active = s.optBoolean("ready") || s.optBoolean("running") || s.optBoolean("busy");
+            boolean dead = !pending && active && (pid <= 0 || !isPidAlive(pid));
+            if (dead || pendingExpired(s)) {
                 s.put("extracting", false);
                 s.put("starting", false);
                 s.put("running", false);
@@ -771,9 +797,14 @@ public final class TavernManager {
                 s.put("busy", false);
                 s.put("progress", 0);
                 s.put("progressText", "");
-                s.put("error", "");
+                s.put("error", dead ? "SillyTavern 本地服务已退出，请重新启动。" : "本地服务未响应启动请求，请回到前台重试。");
                 s.put("pid", 0);
-                writeStatusFile(s);
+            } else if (s.optBoolean("ready") && !httpReady()) {
+                s.put("ready", false);
+                s.put("busy", true);
+                s.put("starting", true);
+                s.put("progress", 0);
+                s.put("progressText", "本地服务暂时没有响应，正在重新连接…");
             }
             s.put("logTail", readLogTail(3500));
         } catch (Exception ignored) {}
@@ -897,11 +928,16 @@ public final class TavernManager {
 
     /** 为解压后的 SillyTavern 补齐酒馆专属大模型语音代理路由与 HF 镜像（幂等，按标记判断） */
     private static void ensureStPatches(Context ctx, File stDir) {
+        LauncherChat.install(ctx, stDir);
         try {
             File speech = new File(stDir, "src/endpoints/speech.js");
             if (speech.isFile()) {
                 String content = readUtf8File(speech);
-                boolean changed = false;
+                String oldKey = "const key = readSecret(dirs, SECRET_KEYS.CUSTOM_OPENAI_TTS)\n"
+                        + "            || readSecret(dirs, SECRET_KEYS.CUSTOM)\n"
+                        + "            || readSecret(dirs, SECRET_KEYS.OPENAI);";
+                boolean changed = content.contains("TAVERN_ASR_PROXY") && content.contains(oldKey);
+                if (changed) content = content.replace(oldKey, "const key = readSecret(dirs, 'api_key_tavern_launcher');");
                 if (!content.contains("TAVERN_ASR_PROXY")) {
                     String route = readAssetUtf8(ctx, "st-patches/tavern-asr-proxy.js");
                     if (route != null && !route.isEmpty()) {
@@ -944,9 +980,9 @@ public final class TavernManager {
     }
 
     private static void writeUtf8File(File f, String content) {
-        try (FileOutputStream out = new FileOutputStream(f)) {
-            out.write(content.getBytes(StandardCharsets.UTF_8));
-        } catch (Throwable t) { Log.w(TAG, "writeUtf8File failed: " + t.getMessage()); }
+        try {
+            writeFileAtomic(f, content);
+        } catch (IOException e) { Log.w(TAG, "writeUtf8File failed", e); }
     }
 
     private static String readAssetUtf8(Context ctx, String path) {
@@ -963,26 +999,41 @@ public final class TavernManager {
         if (!data.exists() && !data.mkdirs()) throw new IOException("无法创建数据目录");
         File cfg = getConfigFile();
         if (!cfg.exists()) {
-            try (InputStream in = ctx.getAssets().open("st_config.yaml");
-                 FileOutputStream out = new FileOutputStream(cfg)) {
-                byte[] buf = new byte[8192];
-                int n;
-                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-            }
+            String config = readAssetUtf8(ctx, "st_config.yaml");
+            if (config == null || config.isEmpty()) throw new IOException("内置配置文件读取失败");
+            writeFileAtomic(cfg, config);
+        }
+    }
+
+    private static boolean localPortOccupied() {
+        try (Socket socket = new Socket(Proxy.NO_PROXY)) {
+            socket.connect(new InetSocketAddress("127.0.0.1", PORT), 400);
+            return true;
+        } catch (IOException ignored) {
+            return false;
         }
     }
 
     private static boolean httpReady() {
         HttpURLConnection conn = null;
         try {
-            URL url = new URL(getLocalUrl());
-            conn = (HttpURLConnection) url.openConnection();
+            // The version endpoint is small. A 200 from another app on this
+            // port must not enable an external or embedded browser launch.
+            URL url = new URL(getLocalUrl() + "version");
+            conn = (HttpURLConnection) url.openConnection(Proxy.NO_PROXY);
             conn.setConnectTimeout(900);
-            conn.setReadTimeout(1300);
-            conn.setRequestMethod("GET");
+            conn.setReadTimeout(1500);
+            conn.setUseCaches(false);
             conn.setInstanceFollowRedirects(false);
-            int code = conn.getResponseCode();
-            return code >= 200 && code < 400;
+            if (conn.getResponseCode() != 200) return false;
+            try (InputStream input = conn.getInputStream()) {
+                byte[] bytes = new byte[4096];
+                int n;
+                int length = 0;
+                while (length < bytes.length && (n = input.read(bytes, length, bytes.length - length)) > 0) length += n;
+                JSONObject version = new JSONObject(new String(bytes, 0, length, StandardCharsets.UTF_8));
+                return version.optString("agent").startsWith("SillyTavern:");
+            }
         } catch (Exception e) {
             return false;
         } finally {
@@ -998,9 +1049,13 @@ public final class TavernManager {
                 return;
             }
             error = null;
+            starting = true;
+            progressText = "正在准备 SillyTavern…";
+            persistStatus();
         }
 
         try {
+            if (localPortOccupied()) throw new IOException("本地端口 " + PORT + " 已被占用，请关闭占用该端口的程序后重试。");
             String activeVer = getActiveVersion();
             if (!isStExtracted()) {
                 if (!BUILTIN_VERSION.equals(activeVer)) {
@@ -1015,10 +1070,14 @@ public final class TavernManager {
                 }
                 if (service != null) service.updateNotification("正在解压 SillyTavern 资源", "首次启动需要约 1–2 分钟，请保持应用在前台");
                 extractTavern(ctx, service);
-                synchronized (LOCK) { extracting = false; }
-                persistStatus();
+                synchronized (LOCK) {
+                    extracting = false;
+                    progressText = "正在准备本地配置…";
+                    persistStatus();
+                }
             }
             ensureConfig(ctx);
+            StMobileCompatibility.apply(ctx, getStDir());
             // 启动 SillyTavern 前补齐语音插件服务端代理（ASR / Breeze 实时会话）与 HuggingFace 镜像，
             // 覆盖首次解压以及从旧版本升级、已有解压目录的用户
             try { ensureStPatches(ctx, getStDir()); } catch (Throwable t) { Log.w(TAG, "ST voice patches failed: " + t.getMessage()); }
@@ -1035,22 +1094,23 @@ public final class TavernManager {
                 error = "准备 SillyTavern 资源失败：" + t.getMessage();
                 persistStatus();
             }
-            if (service != null) service.updateNotification("SillyTavern 准备失败", "打开应用查看错误信息");
+            if (service != null) service.stopSelf();
             return;
         }
 
         final File stDir = getStDir();
+        final File entryPoint = StMobileCompatibility.entryPoint(ctx, stDir);
         final File logFile = getLogFile();
         synchronized (LOCK) {
             starting = true;
             running = true;
             ready = false;
             progress = 0;
-            progressText = "正在启动 SillyTavern（首次需要编译前端，约 20–60 秒）…";
+            progressText = "正在启动 SillyTavern，请稍候…";
             error = null;
             persistStatus();
         }
-        if (service != null) service.updateNotification("正在启动 SillyTavern…", "首次启动需要编译前端依赖，请稍候");
+        if (service != null) service.updateNotification("正在启动 SillyTavern…", "正在载入本地服务，请稍候");
 
         try {
             // 清空旧日志，便于查看本次启动
@@ -1063,7 +1123,7 @@ public final class TavernManager {
             try {
                 String[] args = new String[]{
                         "node",
-                        new File(stDir, "server.js").getAbsolutePath(),
+                        entryPoint.getAbsolutePath(),
                         "--dataRoot", getDataDir().getAbsolutePath(),
                         "--configPath", getConfigFile().getAbsolutePath()
                 };
@@ -1077,7 +1137,6 @@ public final class TavernManager {
                     }
                     persistStatus();
                 }
-                if (service != null) service.updateNotification("SillyTavern 已停止", "点击打开酒馆启动器重新启动");
             } catch (Throwable t) {
                 Log.e(TAG, "node start error", t);
                 synchronized (LOCK) {
@@ -1087,15 +1146,18 @@ public final class TavernManager {
                     error = "启动 SillyTavern 失败：" + t.getMessage();
                     persistStatus();
                 }
-                if (service != null) service.updateNotification("SillyTavern 启动失败", "点击打开应用查看日志");
+            } finally {
+                // Node cannot be re-initialized in the same process.
+                if (service != null) service.stopSelf();
             }
         }, "st-node", 32L * 1024L * 1024L);
         nodeThread.start();
 
-        long deadline = System.currentTimeMillis() + 240_000L;
-        while (System.currentTimeMillis() < deadline) {
+        long deadline = android.os.SystemClock.elapsedRealtime() + 240_000L;
+        while (android.os.SystemClock.elapsedRealtime() < deadline) {
             if (httpReady()) {
                 synchronized (LOCK) {
+                    if (error != null || !running) return;
                     ready = true;
                     starting = false;
                     running = true;
@@ -1119,94 +1181,28 @@ public final class TavernManager {
         synchronized (LOCK) {
             if (!ready) {
                 starting = false;
+                running = false;
                 if (error == null) error = "启动 SillyTavern 超时（240 秒），请展开日志查看原因";
                 persistStatus();
             }
         }
-        if (service != null) service.updateNotification("SillyTavern 启动超时", "点击打开应用查看日志");
+        if (service != null) service.stopSelf();
     }
 
     public static JSONObject configureApi(String baseUrl, String apiKey, String model) {
         JSONObject res = new JSONObject();
         try {
             if (filesDir == null) throw new IllegalStateException("尚未初始化");
-            if (baseUrl == null || baseUrl.trim().isEmpty()) throw new IllegalArgumentException("请填写 API 地址");
             if (apiKey == null || apiKey.trim().isEmpty()) throw new IllegalArgumentException("请填写 API Key");
-            String base = baseUrl.trim();
-            while (base.endsWith("/")) base = base.substring(0, base.length() - 1);
-            String key = apiKey.trim();
-            String mdl = (model == null || model.trim().isEmpty()) ? "deepseek-tavern-v2-pro-ooc" : model.trim();
-
-            File userDir = new File(getDataDir(), "default-user");
-            File settingsFile = new File(userDir, "settings.json");
-            if (!settingsFile.exists()) {
-                throw new IllegalStateException("SillyTavern 尚未初始化：请先启动一次 SillyTavern，待就绪后再保存 API");
-            }
-            if (!userDir.exists() && !userDir.mkdirs()) throw new IOException("无法创建数据目录");
-
-            String settingsText = readFile(settingsFile);
-            JSONObject settings = new JSONObject(settingsText);
-            JSONObject oai = settings.optJSONObject("oai_settings");
-            if (oai == null) {
-                oai = new JSONObject();
-                settings.put("oai_settings", oai);
-            }
-            oai.put("chat_completion_source", "custom");
-            oai.put("custom_url", base);
-            oai.put("custom_model", mdl);
-            oai.put("reverse_proxy", "");
-            oai.put("proxy_password", "");
-            oai.put("openai_max_context", 1000000);
-            oai.put("openai_max_tokens", 20000);
-            oai.put("max_context_unlocked", true);
-            JSONObject power = settings.optJSONObject("power_user");
-            if (power == null) {
-                power = new JSONObject();
-                settings.put("power_user", power);
-            }
-            power.put("auto_connect", true);
-            writeFileAtomic(settingsFile, settings.toString(2));
-
-            // 同步所有预设上下文/最大回复限制
-            File presetDir = new File(userDir, "OpenAI Settings");
-            if (presetDir.isDirectory()) {
-                File[] presets = presetDir.listFiles();
-                if (presets != null) {
-                    for (File pf : presets) {
-                        if (!pf.isFile() || !pf.getName().toLowerCase().endsWith(".json")) continue;
-                        try {
-                            JSONObject p = new JSONObject(readFile(pf));
-                            p.put("openai_max_context", 1000000);
-                            p.put("openai_max_tokens", 20000);
-                            p.put("max_context_unlocked", true);
-                            writeFileAtomic(pf, p.toString(2));
-                        } catch (Exception ignored) {}
-                    }
-                }
-            }
-
-            // 写入 secrets.json 的 api_key_custom
-            File secretsFile = new File(userDir, "secrets.json");
-            JSONObject secrets = secretsFile.exists() ? new JSONObject(readFile(secretsFile)) : new JSONObject();
-            JSONArray arr = new JSONArray();
-            JSONObject item = new JSONObject();
-            item.put("id", UUID.randomUUID().toString());
-            item.put("value", key);
-            item.put("label", "酒馆启动器移动版");
-            item.put("active", true);
-            arr.put(item);
-            secrets.put("api_key_custom", arr);
-            writeFileAtomic(secretsFile, secrets.toString(2));
-
-            res.put("ok", true);
-            res.put("message", "已写入本地 SillyTavern：OpenAI 兼容（" + mdl + "），上下文 1M / 最大回复 2w。重启或刷新 SillyTavern 页面后生效。");
-        } catch (Throwable t) {
-            try {
-                res.put("ok", false);
-                res.put("error", t.getMessage() == null ? t.toString() : t.getMessage());
-            } catch (Exception ignored) {}
+            String mdl = model == null || model.trim().isEmpty() ? "deepseek-tavern-v2-pro-ooc" : model.trim();
+            PixelTavernManager.init(appContext);
+            JSONObject provider = new JSONObject().put("name", "自备 API").put("format", "openai")
+                    .put("baseUrl", baseUrl).put("apiKey", apiKey).put("model", mdl);
+            return LauncherChat.withSettingsLock(() -> PixelTavernManager.writeChatConfig(provider));
+        } catch (Exception e) {
+            try { res.put("ok", false).put("error", e.getMessage()); } catch (Exception ignored) {}
+            return res;
         }
-        return res;
     }
 
     private static String readFile(File f) throws IOException {
@@ -1219,25 +1215,22 @@ public final class TavernManager {
         return new String(bos.toByteArray(), StandardCharsets.UTF_8);
     }
 
-    private static void writeFileAtomic(File target, String content) throws IOException {
+    static void writeFileAtomic(File target, String content) throws IOException {
         File parent = target.getParentFile();
-        if (parent != null && !parent.exists()) parent.mkdirs();
-        File tmp = new File(parent, target.getName() + ".mobile.tmp");
-        try (FileOutputStream fos = new FileOutputStream(tmp)) {
-            fos.write(content.getBytes(StandardCharsets.UTF_8));
-            fos.getFD().sync();
+        if (parent == null || (!parent.isDirectory() && !parent.mkdirs() && !parent.isDirectory())) {
+            throw new IOException("无法创建目录: " + parent);
         }
-        if (target.exists()) {
-            //noinspection ResultOfMethodCallIgnored
-            target.delete();
-        }
-        if (!tmp.renameTo(target)) {
-            // fallback direct write
-            try (FileOutputStream fos = new FileOutputStream(target)) {
+        // Both readers and writers run across processes. Android internal
+        // storage supports replacement by rename within the same directory.
+        File tmp = File.createTempFile(target.getName(), ".mobile.tmp", parent);
+        try {
+            try (FileOutputStream fos = new FileOutputStream(tmp)) {
                 fos.write(content.getBytes(StandardCharsets.UTF_8));
+                fos.getFD().sync();
             }
-            //noinspection ResultOfMethodCallIgnored
-            tmp.delete();
+            if (!tmp.renameTo(target)) throw new IOException("无法原子替换 " + target.getName());
+        } finally {
+            if (tmp.exists()) tmp.delete();
         }
     }
 }

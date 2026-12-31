@@ -276,7 +276,33 @@ static BOOL writeJson(NSString *path, NSDictionary *obj) {
     NSMutableDictionary *power = [settings[@"power_user"] isKindOfClass:[NSDictionary class]] ? [settings[@"power_user"] mutableCopy] : [NSMutableDictionary dictionary];
     power[@"auto_connect"] = @YES;
     settings[@"power_user"] = power;
-    writeJson(settingsFile, settings);
+    settings[@"main_api"] = @"openai";
+
+    NSString *secretsFile = [userDir stringByAppendingPathComponent:@"secrets.json"];
+    BOOL existed = [_fm fileExistsAtPath:secretsFile];
+    NSDictionary *saved = existed ? readJson(secretsFile) : @{};
+    NSArray *previous = saved[@"api_key_custom"] ?: @[];
+    NSDictionary *invalid = @{@"ok": @NO, @"error": @"自定义 API 密钥格式异常，原配置已保留"};
+    if (!saved || ![previous isKindOfClass:[NSArray class]]) return invalid;
+    NSMutableDictionary *secrets = [saved mutableCopy];
+    NSMutableArray *keys = [NSMutableArray array];
+    BOOL found = NO;
+    for (id old in previous) {
+        if (![old isKindOfClass:[NSDictionary class]]) return invalid;
+        NSMutableDictionary *item = [old mutableCopy];
+        BOOL match = !found && [item[@"value"] isEqual:key];
+        item[@"active"] = @(match);
+        found = found || match;
+        [keys addObject:item];
+    }
+    if (!found) [keys addObject:@{@"id": NSUUID.UUID.UUIDString, @"value": key, @"label": @"酒馆启动器移动版", @"active": @YES}];
+    secrets[@"api_key_custom"] = keys;
+    if (!writeJson(secretsFile, secrets)) return @{@"ok": @NO, @"error": @"无法保存 API 密钥"};
+    if (!writeJson(settingsFile, settings)) {
+        if (existed) writeJson(secretsFile, saved);
+        else [_fm removeItemAtPath:secretsFile error:nil];
+        return @{@"ok": @NO, @"error": @"无法保存酒馆设置"};
+    }
 
     NSString *presetDir = [userDir stringByAppendingPathComponent:@"OpenAI Settings"];
     NSArray *files = [_fm contentsOfDirectoryAtPath:presetDir error:nil];
@@ -291,10 +317,6 @@ static BOOL writeJson(NSString *path, NSDictionary *obj) {
         writeJson(fp, p);
     }
 
-    NSString *secretsFile = [userDir stringByAppendingPathComponent:@"secrets.json"];
-    NSMutableDictionary *secrets = readJson(secretsFile) ?: [NSMutableDictionary dictionary];
-    secrets[@"api_key_custom"] = @[ @{ @"id": NSUUID.UUID.UUIDString, @"value": key, @"label": @"酒馆启动器移动版", @"active": @YES } ];
-    writeJson(secretsFile, secrets);
     return @{@"ok": @YES, @"message": [NSString stringWithFormat:@"已写入本地 SillyTavern：OpenAI 兼容（%@），上下文 1M / 最大回复 2w。重启或刷新 SillyTavern 页面后生效。", mdl]};
 }
 @end

@@ -25,6 +25,7 @@ import java.util.Locale;
 public final class AppUpdateManager {
     public static final String[] MANIFEST_URLS = new String[]{
             "https://launch.deepseektavern.com/update.json",
+            "https://launch.glmcoding.site/update.json",
             "https://raw.githubusercontent.com/leigegehaha01/sillytavernlauncher/main/update.json"
     };
     private static volatile String phase = "";
@@ -79,7 +80,7 @@ public final class AppUpdateManager {
                 conn.setInstanceFollowRedirects(false);
                 conn.setConnectTimeout(timeoutSec * 1000);
                 conn.setReadTimeout(timeoutSec * 1000);
-                conn.setRequestProperty("User-Agent", "TavernLauncherMobile/3.2.8");
+                conn.setRequestProperty("User-Agent", "TavernLauncherMobile/" + BuildConfig.VERSION_NAME);
                 conn.setRequestProperty("Cache-Control", "no-cache");
                 int code = conn.getResponseCode();
                 if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
@@ -156,7 +157,7 @@ public final class AppUpdateManager {
             conn.setInstanceFollowRedirects(false);
             conn.setConnectTimeout(20000);
             conn.setReadTimeout(60000);
-            conn.setRequestProperty("User-Agent", "TavernLauncherMobile/3.2.8");
+            conn.setRequestProperty("User-Agent", "TavernLauncherMobile/" + BuildConfig.VERSION_NAME);
             conn.setRequestProperty("Accept", "application/vnd.android.package-archive, application/octet-stream, */*");
             int code = conn.getResponseCode();
             if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
@@ -212,6 +213,7 @@ public final class AppUpdateManager {
             String primary = p.optString("downloadUrl", "");
             String github = p.optString("githubUrl", "");
             String sha = p.optString("sha256", "").toLowerCase(Locale.US);
+            if (!sha.matches("[0-9a-f]{64}")) throw new IOException("更新清单缺少有效 SHA256，请刷新后重试");
             String fileName = p.optString("fileName", "Tavern-Deepseek-" + ver + "-android-arm64.apk");
             fileName = fileName.replaceAll("[^A-Za-z0-9._-]", "_");
             if (fileName.isEmpty() || !fileName.endsWith(".apk")) fileName = "Tavern-Deepseek-" + ver + "-android-arm64.apk";
@@ -233,6 +235,7 @@ public final class AppUpdateManager {
                         cands.add("https://ghproxy.net/" + github);
                     }
                 }
+                if (cands.isEmpty()) throw new IOException("更新清单缺少下载地址");
                 for (String u : cands) {
                     try {
                         phase = "downloading";
@@ -241,6 +244,12 @@ public final class AppUpdateManager {
                         //noinspection ResultOfMethodCallIgnored
                         if (dest.exists()) dest.delete();
                         downloadOne(u, dest, p.optLong("size", 0));
+                        phase = "verifying";
+                        if (!sha256(dest).equalsIgnoreCase(sha)) {
+                            if (!dest.delete()) dest.deleteOnExit();
+                            throw new IOException("安装包 SHA256 校验失败，正在尝试下一下载源");
+                        }
+                        error = "";
                         last = null;
                         break;
                     } catch (Exception e) {
@@ -250,15 +259,7 @@ public final class AppUpdateManager {
                 }
                 if (last != null) throw last;
             }
-            phase = "verifying";
-            if (!sha.isEmpty()) {
-                String actual = sha256(dest);
-                if (!actual.equalsIgnoreCase(sha)) {
-                    //noinspection ResultOfMethodCallIgnored
-                    dest.delete();
-                    throw new IOException("安装包 SHA256 校验失败，请重试");
-                }
-            }
+            if (dest == null || !dest.isFile()) throw new IOException("未能下载可用的安装包");
             phase = "installing";
             installApk(ctx, dest);
             phase = "done";

@@ -146,7 +146,7 @@ const config = ref<AppConfig>({
   initialSetupCompleted: false,
   enableAnimations: true,
   setupCheckpoint: null,
-  useSystemNode: true,
+  useSystemNode: false,
   useSystemGit: true,
   launchMode: 'normal',
   dataMode: 'global',

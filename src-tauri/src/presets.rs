@@ -16,6 +16,7 @@ pub struct PresetFile {
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct RegexFile {
+    pub archived_only: bool,
     pub file_name: String,
     pub size: u64,
     pub modified_ms: Option<u64>,
@@ -300,6 +301,7 @@ pub async fn list_regex_scripts(app: AppHandle) -> Result<Vec<RegexFile>, String
                     if ext.eq_ignore_ascii_case("json") || ext.eq_ignore_ascii_case("js") {
                         let meta = entry.metadata().ok();
                         result.push(RegexFile {
+                            archived_only: !ext.eq_ignore_ascii_case("json") || !regex_ids_path(&path).is_file(),
                             file_name: path.file_name()
                                 .unwrap_or_default()
                                 .to_string_lossy()
@@ -320,45 +322,147 @@ pub async fn list_regex_scripts(app: AppHandle) -> Result<Vec<RegexFile>, String
     .map_err(|e| e.to_string())?
 }
 
+fn regex_ids_path(path: &std::path::Path) -> PathBuf {
+    path.with_extension("json.launcher-ids")
+}
+
+fn prepare_scripts(text: &str, settings: &mut serde_json::Value) -> Result<Vec<String>, String> {
+    use serde_json::{json, Value};
+    let raw = serde_json::from_str::<Value>(text.trim_start_matches('\u{feff}'))
+        .map_err(|e| format!("正则 JSON 格式错误: {e}"))?;
+    let scripts = match raw {
+        Value::Array(values) => values,
+        value => vec![value],
+    };
+    if scripts.is_empty() {
+        return Err("正则列表为空".into());
+    }
+    let ext = settings
+        .as_object_mut()
+        .ok_or("settings.json 结构异常")?
+        .entry("extension_settings")
+        .or_insert_with(|| json!({}));
+    let current = ext
+        .as_object_mut()
+        .ok_or("extension_settings 结构异常")?
+        .entry("regex")
+        .or_insert_with(|| json!([]))
+        .as_array_mut()
+        .ok_or("extension_settings.regex 结构异常")?;
+    let mut ids = Vec::new();
+    for mut script in scripts {
+        let name = script["scriptName"]
+            .as_str()
+            .filter(|s| !s.trim().is_empty())
+            .ok_or("正则缺少 scriptName")?;
+        if !script["findRegex"].as_str().is_some_and(|s| !s.is_empty())
+            || !script["placement"]
+                .as_array()
+                .is_some_and(|v| !v.is_empty() && v.iter().all(Value::is_u64))
+            || !script["replaceString"].is_string()
+            || script
+                .get("trimStrings")
+                .is_some_and(|v| !v.as_array().is_some_and(|a| a.iter().all(Value::is_string)))
+        {
+            return Err(format!("正则 {name} 的匹配、替换或应用范围无效"));
+        }
+        if current.iter().any(|old| old["scriptName"] == name) {
+            return Err(format!("正则 {name} 已存在，已保留原脚本"));
+        }
+        // 与 ST 自带导入器一致，每条规则分配新 ID。导入不自动授权全局执行。
+        let id = uuid::Uuid::new_v4().to_string();
+        script["id"] = json!(id);
+        script["disabled"] = json!(true);
+        if script.get("trimStrings").is_none() {
+            script["trimStrings"] = json!([]);
+        }
+        current.push(script);
+        ids.push(id);
+    }
+    Ok(ids)
+}
+
+fn save_settings(path: &std::path::Path, settings: &serde_json::Value) -> Result<(), String> {
+    let text = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?;
+    crate::ui_themes::write_text_atomic(path, &text).map_err(|e| format!("保存正则设置失败: {e}"))
+}
+
 #[tauri::command]
 pub async fn import_regex_script(
     app: AppHandle,
+    state: tauri::State<'_, crate::types::ProcessState>,
     source_path: String,
     file_name: Option<String>,
 ) -> Result<(), String> {
-    let app_clone = app.clone();
+    let dir = get_regex_dir(&app);
+    let src = if source_path.is_empty() {
+        // 用户在「正则」页主动补录旧版本仅复制的文件。
+        let name = file_name.as_deref().ok_or("缺少文件名")?;
+        validate_plain_name(name)?;
+        dir.join(name)
+    } else {
+        PathBuf::from(source_path)
+    };
+    let name = file_name.unwrap_or_else(|| {
+        src.file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_string()
+    });
+    validate_plain_name(&name)?;
+    let dest = dir.join(&name);
+    let ext = src
+        .extension()
+        .map(|e| e.to_ascii_lowercase())
+        .unwrap_or_default();
+    if (ext != "json" && ext != "js")
+        || !dest
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case(&ext))
+    {
+        return Err("只支持 .json 或 .js 格式的正则脚本".into());
+    }
+    let guard = state.kill_tx.lock().await;
+    if ext == "json" && guard.is_some() {
+        return Err("请先停止酒馆，再导入正则，避免正在运行的页面覆盖设置".into());
+    }
     tokio::task::spawn_blocking(move || {
-        let src = PathBuf::from(&source_path);
-        if !src.exists() {
-            return Err("源文件不存在".to_string());
+        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let existing = dest.exists();
+        let ids_path = regex_ids_path(&dest);
+        if dest.is_symlink()
+            || (existing
+                && (ext == "js"
+                    || ids_path.exists()
+                    || fs::read(&src).map_err(|e| e.to_string())?
+                        != fs::read(&dest).map_err(|e| e.to_string())?))
+        {
+            return Err(format!("同名正则脚本 {} 已存在", name));
         }
-        let ext = src.extension()
-            .map(|e| e.to_ascii_lowercase())
-            .unwrap_or_default();
-        if ext != "json" && ext != "js" {
-            return Err("只支持 .json 或 .js 格式的正则脚本".to_string());
+        if ext == "js" {
+            // 保留原有 JS 归档功能，不在启动器或酒馆中执行任意脚本。
+            fs::copy(&src, &dest).map_err(|e| e.to_string())?;
+            return Ok(());
         }
-
-        let target_name = file_name.unwrap_or_else(|| {
-            src.file_name()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .to_string()
-        });
-        validate_plain_name(&target_name)?;
-
-        let dir = get_regex_dir(&app_clone);
-        if !dir.exists() {
-            fs::create_dir_all(&dir).map_err(|e| format!("创建目录失败: {}", e))?;
+        let text = fs::read_to_string(&src).map_err(|e| e.to_string())?;
+        let path = get_user_root_dir(&app).join("settings.json");
+        let mut settings = crate::ui_themes::load_st_settings(&app, &path)?;
+        let ids = prepare_scripts(&text, &mut settings)?;
+        // 保留导入原件，单独记录新 ID，删除时不影响同名手工规则。
+        let mapping = serde_json::to_string(&ids).map_err(|e| e.to_string())?;
+        if !existing {
+            crate::ui_themes::write_text_atomic(&dest, &text).map_err(|e| e.to_string())?;
         }
-
-        let dest = dir.join(&target_name);
-        if dest.exists() {
-            return Err(format!("同名正则脚本 {} 已存在", target_name));
+        let result = crate::ui_themes::write_text_atomic(&ids_path, &mapping)
+            .map_err(|e| e.to_string())
+            .and_then(|_| save_settings(&path, &settings));
+        if result.is_err() {
+            let _ = fs::remove_file(ids_path);
+            if !existing {
+                let _ = fs::remove_file(dest);
+            }
         }
-
-        fs::copy(&src, &dest).map_err(|e| format!("复制文件失败: {}", e))?;
-        Ok(())
+        result
     })
     .await
     .map_err(|e| e.to_string())?
@@ -367,33 +471,43 @@ pub async fn import_regex_script(
 #[tauri::command]
 pub async fn delete_regex_scripts(
     app: AppHandle,
+    state: tauri::State<'_, crate::types::ProcessState>,
     file_names: Vec<String>,
 ) -> Result<(), String> {
-    if file_names.is_empty() {
-        return Ok(());
-    }
-
-    let app_clone = app.clone();
+    let guard = state.kill_tx.lock().await;
+    let running = guard.is_some();
     tokio::task::spawn_blocking(move || {
-        let dir = get_regex_dir(&app_clone);
-        let mut errors = Vec::new();
+        let dir = get_regex_dir(&app);
+        let path = get_user_root_dir(&app).join("settings.json");
         for name in file_names {
-            if validate_plain_name(&name).is_err() {
-                errors.push(format!("跳过非法文件名: {}", name));
-                continue;
-            }
-            let path = dir.join(&name);
-            if path.exists() {
-                if let Err(e) = fs::remove_file(&path) {
-                    errors.push(format!("删除 {} 失败: {}", name, e));
+            validate_plain_name(&name)?;
+            let target = dir.join(&name);
+            let ids = regex_ids_path(&target);
+            if name.to_ascii_lowercase().ends_with(".json") && ids.is_file() {
+                if running {
+                    return Err("请先停止酒馆，再删除正则".into());
                 }
+                let keys: Vec<String> =
+                    serde_json::from_slice(&fs::read(&ids).map_err(|e| e.to_string())?)
+                        .map_err(|e| e.to_string())?;
+                let mut settings = crate::ui_themes::load_st_settings(&app, &path)?;
+                if let Some(rules) = settings
+                    .pointer_mut("/extension_settings/regex")
+                    .and_then(|v| v.as_array_mut())
+                {
+                    let before = rules.len();
+                    rules.retain(|rule| !keys.iter().any(|id| rule["id"] == *id));
+                    if before != rules.len() {
+                        save_settings(&path, &settings)?;
+                    }
+                }
+                fs::remove_file(ids).map_err(|e| e.to_string())?;
+            }
+            if target.exists() {
+                fs::remove_file(target).map_err(|e| e.to_string())?;
             }
         }
-        if errors.is_empty() {
-            Ok(())
-        } else {
-            Err(errors.join("; "))
-        }
+        Ok(())
     })
     .await
     .map_err(|e| e.to_string())?
@@ -440,4 +554,30 @@ pub async fn save_preset_from_bytes(
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+#[cfg(test)]
+mod regex_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn import_is_disabled_keeps_user_rules_and_rejects_repeated_names() {
+        let mut settings = json!({"extension_settings":{"regex":[{"id":"mine","scriptName":"old"}]}});
+        let scripts = json!([
+            {"scriptName":"new","id":"mine","findRegex":"a","replaceString":"b","placement":[2]},
+            {"scriptName":"second","disabled":true,"findRegex":"a","replaceString":"b","placement":[1]}
+        ]);
+        let ids = prepare_scripts(&scripts.to_string(), &mut settings).unwrap();
+        let rules = &settings["extension_settings"]["regex"];
+        assert_eq!(ids.len(), 2);
+        assert_eq!(rules[0]["id"], "mine");
+        assert_ne!(ids[0], "mine");
+        assert_eq!(rules[1]["disabled"], true);
+        assert_eq!(rules[2]["disabled"], true);
+        let before = settings.clone();
+        assert!(prepare_scripts(&scripts.to_string(), &mut settings).is_err());
+        assert!(prepare_scripts("{}", &mut settings).is_err());
+        assert_eq!(settings, before);
+    }
 }

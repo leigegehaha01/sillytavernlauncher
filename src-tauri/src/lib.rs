@@ -54,7 +54,7 @@ fn resolve_app_working_dir(app: &tauri::AppHandle) -> PathBuf {
     #[cfg(target_os = "macos")]
     {
         let exe_str = exe_path.to_string_lossy();
-        if exe_str.contains(".app/Contents/MacOS/") {
+        if exe_str.to_ascii_lowercase().contains(".app/contents/macos/") {
             if let Ok(app_data_dir) = app.path().app_data_dir() {
                 return app_data_dir;
             }
@@ -85,6 +85,17 @@ fn resolve_app_working_dir(app: &tauri::AppHandle) -> PathBuf {
     } else {
         exe_dir
     }
+}
+
+fn resource_root(app: &tauri::AppHandle) -> Option<PathBuf> {
+    #[cfg(dev)]
+    {
+        let local = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources");
+        if local.is_dir() {
+            return Some(local);
+        }
+    }
+    app.path().resource_dir().ok()
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -143,7 +154,6 @@ pub fn run() {
 
             if let Err(e) = ensure_standard_layout(&path) {
                 #[cfg(target_os = "windows")]
-                #[cfg(target_os = "windows")]
                 {
                     if e.kind() == std::io::ErrorKind::PermissionDenied && !elevation::is_elevated()
                     {
@@ -158,142 +168,19 @@ pub fn run() {
             init_logger(&path.join("data"));
             tracing::info!("应用启动");
 
-            // 首次启动默认加载「星夜漫游」UI 美化主题（并同步上次选择）
-            let _ = ui_themes::ensure_default_theme(app.handle());
+            // 先确定版本，再从对应酒馆模板初始化 settings.json，避免首屏读到半成品。
+            if let Err(e) = sillytavern::configure_bundled_tavern(&handle) {
+                tracing::warn!("内置酒馆配置失败: {}", e);
+            }
+            let _ = ui_themes::ensure_default_theme(&handle);
+            extensions::migrate_legacy_user_extensions(&utils::get_st_data_dir(&handle));
 
-            // 自动配置内置酒馆和 Node.js
-            let handle = app.handle().clone();
-            let data_path = path.clone();
-            tauri::async_runtime::spawn(async move {
-                // 1. 自动配置内置 Node.js
-                // IMPORTANT: Node.js must be copied to data_path/data/node/ to match
-                // the path used by get_config_path().parent() in node.rs and sillytavern.rs
-                let data_subdir = data_path.join("data");
-                let node_to = data_subdir.join("node");
-                let node_exe = if cfg!(target_os = "windows") {
-                    node_to.join("node.exe")
-                } else {
-                    node_to.join("bin").join("node")
-                };
-                if !node_exe.exists() {
-                    // 从资源目录复制内置 Node
-                    #[cfg(not(dev))]
-                    let resource_base = handle.path().resource_dir().unwrap_or_default();
-                    #[cfg(dev)]
-                    let resource_base = {
-                        let mut p = std::env::current_dir().unwrap_or_default();
-                        if !p.ends_with("src-tauri") { p.push("src-tauri"); }
-                        p.join("resources")
-                    };
-
-                    fn copy_dir(src: &std::path::Path, dst: &std::path::Path) -> std::io::Result<()> {
-                        std::fs::create_dir_all(dst)?;
-                        for entry in std::fs::read_dir(src)? {
-                            let entry = entry?;
-                            let ty = entry.file_type()?;
-                            let dst_path = dst.join(entry.file_name());
-                            if ty.is_dir() {
-                                copy_dir(&entry.path(), &dst_path)?;
-                            } else {
-                                std::fs::copy(entry.path(), &dst_path)?;
-                            }
-                        }
-                        Ok(())
-                    }
-
-                    // 查找内置 Node.js: 优先 "node" 目录，其次 "node-v*" 目录
-                    let bundled_node_dir = if resource_base.join("node").exists() {
-                        Some(resource_base.join("node"))
-                    } else if let Ok(entries) = std::fs::read_dir(&resource_base) {
-                        let mut found = None;
-                        for entry in entries.flatten() {
-                            let name = entry.file_name();
-                            let name_str = name.to_string_lossy();
-                            if name_str.starts_with("node-v") {
-                                found = Some(entry.path());
-                                break;
-                            }
-                        }
-                        found
-                    } else {
-                        None
-                    };
-
-                    if let Some(src) = bundled_node_dir {
-                        let _ = std::fs::remove_dir_all(&node_to);
-                        if copy_dir(&src, &node_to).is_ok() {
-                            tracing::info!("已复制内置 Node.js 到数据目录: {:?}", node_to);
-                            // 确保 node 可执行
-                            #[cfg(unix)]
-                            {
-                                use std::os::unix::fs::PermissionsExt;
-                                let node_bin = node_to.join("bin").join("node");
-                                if node_bin.exists() {
-                                    if let Ok(perm) = node_bin.metadata().map(|m| m.permissions()) {
-                                        let mut p = perm;
-                                        p.set_mode(0o755);
-                                        let _ = std::fs::set_permissions(&node_bin, p);
-                                    }
-                                }
-                                // npm 也需要可执行
-                                let npm_bin = node_to.join("bin").join("npm");
-                                if npm_bin.exists() {
-                                    if let Ok(perm) = npm_bin.metadata().map(|m| m.permissions()) {
-                                        let mut p = perm;
-                                        p.set_mode(0o755);
-                                        let _ = std::fs::set_permissions(&npm_bin, p);
-                                    }
-                                }
-                            }
-                        }
-                    } else {
-                        tracing::info!("未找到内置 Node.js，用户需手动安装");
-                    }
-                }
-
-                // 2. 自动配置内置酒馆（仅当用户尚未配置任何酒馆版本时；不覆盖用户主动选择的在线/本地版本）
-                if let Ok(bundled_path) = sillytavern::get_bundled_tavern_path(handle.clone()) {
-                    let tavern_dir = std::path::PathBuf::from(&bundled_path);
-                    // 内置目录必须真实可用（含 package.json / server.js）才自动配置
-                    if tavern_dir.join("package.json").exists() && tavern_dir.join("server.js").exists() {
-                        let mut config = config::read_app_config_from_disk(&handle);
-                        // 提取内置目录的版本号，如 sillytavern-1.19.1 -> 1.19.1
-                        let bundled_version = tavern_dir
-                            .file_name()
-                            .and_then(|n| n.to_str())
-                            .and_then(|n| n.strip_prefix("sillytavern-"))
-                            .unwrap_or("1.19.1")
-                            .to_string();
-                        let cur_path = config.sillytavern.version.path.replace('\\', "/");
-                        let cur_exists = !config.sillytavern.version.path.is_empty()
-                            && std::path::Path::new(&config.sillytavern.version.path).exists();
-                        let is_currently_bundled = cur_path.contains("/resources/sillytavern-")
-                            || cur_path.ends_with("/resources/sillytavern");
-                        let needs_update = (config.sillytavern.version.version.is_empty()
-                            && config.sillytavern.version.path.is_empty())
-                            // 用户之前用的是旧内置版本（resources/sillytavern 或 resources/sillytavern-1.18.0）：自动升级到新内置版本
-                            || (is_currently_bundled && config.sillytavern.version.path != bundled_path)
-                            // 配置的旧内置目录已不存在（例如旧版 /private/tmp 启动器）：自动回退到当前内置酒馆
-                            || !cur_exists;
-                        if needs_update {
-                            let has_nm = tavern_dir.join("node_modules").join("express").exists();
-                            config.sillytavern.version = crate::types::LocalTavernItem {
-                                version: bundled_version.clone(),
-                                path: bundled_path,
-                                has_node_modules: has_nm,
-                            };
-                            config.initial_setup_completed = true;
-                            if config.setup_checkpoint.is_none() {
-                                config.setup_checkpoint = Some("DONE".to_string());
-                            }
-                            let _ = config::write_app_config_to_disk(&handle, &config);
-                            tracing::info!("已自动配置内置酒馆 v{}, has_node_modules: {}, path: {}", bundled_version, has_nm, config.sillytavern.version.path);
-                        }
-                    }
-                }
-
-                // 3. 默认安装内置扩展（酒馆助手 JS-Slash-Runner）：未安装时自动复制到用户扩展目录
+            // 复制期间可直接从资源目录启动 Node，不阻塞首屏。
+            tauri::async_runtime::spawn_blocking(move || {
                 pixel_tavern::ensure_builtin_extensions(&handle);
+                if let Err(e) = node::ensure_bundled_node(&handle) {
+                    tracing::warn!("内置 Node.js 复制失败: {}", e);
+                }
             });
 
             let handle = app.handle().clone();

@@ -115,15 +115,10 @@ fn build_client(app: &AppHandle, timeout_secs: u64) -> Result<reqwest::Client, S
 
 fn write_private_file(path: &Path, content: &str) -> Result<(), String> {
     if let Some(parent) = path.parent() {
-        let _ = fs::create_dir_all(parent);
+        fs::create_dir_all(parent).map_err(|e| format!("创建目录失败: {e}"))?;
     }
-    fs::write(path, content).map_err(|e| format!("写入 {:?} 失败: {}", path, e))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o600));
-    }
-    Ok(())
+    crate::ui_themes::write_text_atomic(path, content)
+        .map_err(|e| format!("写入 {:?} 失败: {e}", path))
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -174,6 +169,8 @@ pub async fn pt_open_web_window(
 #[serde(rename_all = "camelCase")]
 struct PtSessionFile {
     cookie: String,
+    #[serde(default = "default_true")]
+    launcher_key_ready: bool,
     username: String,
     display_name: String,
     balance_usd: f64,
@@ -221,7 +218,8 @@ fn extract_cookies(resp: &reqwest::Response) -> String {
 
 async fn build_account_info(app: &AppHandle, session: Option<PtSessionFile>) -> PtAccountInfo {
     let providers = load_providers(app).await.unwrap_or_default();
-    let p = providers.providers.iter().find(|p| p.id == "deepseek_tavern" || p.is_default);
+    let p = providers.providers.iter().find(|p| p.id == "deepseek_tavern")
+        .filter(|_| session.as_ref().is_some_and(|s| s.launcher_key_ready));
     let key = p.map(|p| p.api_key.clone()).unwrap_or_default();
     match session {
         Some(s) if !s.cookie.is_empty() => PtAccountInfo {
@@ -473,27 +471,25 @@ pub async fn pt_login(app: AppHandle, username: String, password: String) -> Res
     let balance = user.get("balance_usd").and_then(|v| v.as_f64()).unwrap_or(0.0);
     let expires_at = body.get("expiresAt").and_then(|v| v.as_i64()).unwrap_or(0);
 
-    let session = PtSessionFile {
+    if cookie.is_empty() { return Err("像素酒馆未返回有效登录会话".into()); }
+    let mut session = PtSessionFile {
         cookie,
+        launcher_key_ready: false,
         username: username.clone(),
         display_name: display_name.clone(),
         balance_usd: balance,
         expires_at,
     };
-    let session_str = serde_json::to_string_pretty(&session).map_err(|e| e.to_string())?;
-    let _ = write_private_file(&session_path(&app), &session_str);
+
 
     // ② 用同一账号登录酒馆专属大模型（deepseektavern New API）并获取 API Key
     let mut api_key_note = String::new();
     match login_tavern_newapi(&client, &username, &password).await {
         Ok((ds_cookie, uid, _)) => match fetch_tavern_api_key(&client, &ds_cookie, &uid).await {
-            Ok(key) if !key.is_empty() => {
-                if let Err(e) = upsert_tavern_provider(&app, &key).await {
-                    api_key_note = format!("（保存 API Key 失败: {}）", e);
-                }
-                let cfg = crate::config::read_app_config_from_disk(&app);
-                if cfg.pixel_tavern.auto_apply_api {
-                    let _ = pt_apply_to_st(app.clone()).await;
+            Ok(key) if !key.is_empty() && !key.contains('*') => {
+                match upsert_tavern_provider(&app, &key).await {
+                    Ok(()) => session.launcher_key_ready = true,
+                    Err(e) => api_key_note = format!("（保存 API Key 失败: {}）", e),
                 }
             }
             Ok(_) => {
@@ -503,7 +499,14 @@ pub async fn pt_login(app: AppHandle, username: String, password: String) -> Res
         },
         Err(e) => api_key_note = format!("（{}）", e),
     }
-    tracing::info!("像素酒馆登录成功: {} {}", username, api_key_note);
+    let session_str = serde_json::to_string_pretty(&session).map_err(|e| e.to_string())?;
+    write_private_file(&session_path(&app), &session_str)?;
+    if session.launcher_key_ready && crate::config::read_app_config_from_disk(&app).pixel_tavern.auto_apply_api {
+        if let Err(e) = pt_apply_to_st(app.clone()).await {
+            tracing::warn!("登录后自动配置失败，请在 API 页手动应用: {}", e);
+        }
+    }
+    tracing::info!("像素酒馆登录成功 {}", api_key_note);
 
     Ok(build_account_info(&app, Some(session)).await)
 }
@@ -531,7 +534,10 @@ pub async fn pt_session_status(app: AppHandle) -> Result<PtAccountInfo, String> 
                             .and_then(|v| v.as_f64())
                         {
                             refreshed.balance_usd = bal;
-                            save_session_file(&app, &refreshed);
+                            // A slow status check must not replace a more recent login or logout.
+                            if load_session(&app).as_ref().is_some_and(|cur| cur.cookie == s.cookie) {
+                                save_session_file(&app, &refreshed);
+                            }
                         }
                         return Ok(build_account_info(&app, Some(refreshed)).await);
                     }
@@ -899,41 +905,13 @@ fn st_settings_path(app: &AppHandle) -> PathBuf {
     st_data_dir(app).join("default-user").join("settings.json")
 }
 
-fn read_settings_json(app: &AppHandle) -> Value {
-    let path = st_settings_path(app);
-    if let Ok(text) = fs::read_to_string(&path) {
-        if let Ok(v) = serde_json::from_str::<Value>(&text) {
-            return v;
-        }
-    }
-    // 从当前酒馆版本的默认 settings 模板初始化
-    let config = crate::config::read_app_config_from_disk(app);
-    let st_root = if !config.sillytavern.version.path.is_empty() {
-        PathBuf::from(&config.sillytavern.version.path)
-    } else {
-        config_dir(app).join("sillytavern").join(&config.sillytavern.version.version)
-    };
-    for candidate in [
-        st_root.join("default").join("content").join("settings.json"),
-        st_root.join("default").join("settings.json"),
-    ] {
-        if let Ok(text) = fs::read_to_string(&candidate) {
-            if let Ok(v) = serde_json::from_str::<Value>(&text) {
-                return v;
-            }
-        }
-    }
-    json!({})
+fn read_settings_json(app: &AppHandle) -> Result<Value, String> {
+    crate::ui_themes::load_st_settings(app, &st_settings_path(app))
 }
 
 fn write_settings_json(app: &AppHandle, settings: &Value) -> Result<(), String> {
-    let path = st_settings_path(app);
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("创建目录失败: {}", e))?;
-    }
     let text = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?;
-    fs::write(&path, text).map_err(|e| format!("写入 settings.json 失败: {}", e))?;
-    Ok(())
+    write_private_file(&st_settings_path(app), &text)
 }
 
 fn patch_world_info_in_settings(settings: &mut Value, entries: &[Value], regex_scripts: &[Value]) -> usize {
@@ -1184,7 +1162,7 @@ pub async fn pt_market_unimport(app: AppHandle, slug: String, card_name: Option<
             }
         }
         if !rec.regex_keys.is_empty() {
-            let mut settings = read_settings_json(&app);
+            let mut settings = read_settings_json(&app)?;
             let mut removed_regex = 0usize;
             if let Some(arr) = settings
                 .get_mut("extension_settings")
@@ -1360,7 +1338,7 @@ pub async fn pt_market_import(
         .unwrap_or_default();
 
     // 读取 ST settings（正则 + 激活导入的预设）
-    let mut st_settings = read_settings_json(&app);
+    let mut st_settings = read_settings_json(&app)?;
     let mut settings_dirty = false;
 
     // 写 settings.json（正则）；同时移除角色卡内嵌 regex_scripts，
@@ -1502,31 +1480,43 @@ fn st_root_dir(app: &AppHandle) -> Option<PathBuf> {
 }
 
 fn ensure_secret(secrets: &mut serde_json::Map<String, Value>, key: &str, value: &str) {
-    let arr = json!([{
-        "id": uuid::Uuid::new_v4().to_string(),
-        "value": value,
-        "label": "像素酒馆启动器",
-        "active": true
-    }]);
-    secrets.insert(key.to_string(), arr);
+    // ST 1.19 supports more than one key. Keep user-owned slots and reuse the id
+    // of an unchanged key so switching providers does not erase the user's list.
+    let mut slots = Vec::new();
+    let mut selected = None;
+    if let Some(old) = secrets.get(key).and_then(Value::as_array) {
+        for mut item in old.iter().filter(|v| v.is_object()).cloned() {
+            if !value.is_empty() && item["value"] == value && selected.is_none() {
+                selected = Some(item);
+            } else if item["label"] != "像素酒馆启动器" && item["label"] != "酒馆启动器移动版" {
+                item["active"] = json!(false);
+                slots.push(item);
+            }
+        }
+    }
+    if !value.is_empty() {
+        let mut item = selected.unwrap_or_else(|| json!({
+            "id": uuid::Uuid::new_v4().to_string(), "value": value, "label": "像素酒馆启动器",
+        }));
+        item["active"] = json!(true);
+        slots.push(item);
+    }
+    if slots.is_empty() { secrets.remove(key); } else { secrets.insert(key.into(), Value::Array(slots)); }
 }
 
-fn read_secrets_map(app: &AppHandle) -> serde_json::Map<String, Value> {
+fn read_secrets_map(app: &AppHandle) -> Result<serde_json::Map<String, Value>, String> {
     let path = st_data_dir(app).join("default-user").join("secrets.json");
-    fs::read_to_string(&path)
-        .ok()
-        .and_then(|s| serde_json::from_str::<serde_json::Map<String, Value>>(&s).ok())
-        .unwrap_or_default()
+    match fs::read_to_string(path) {
+        Ok(text) => serde_json::from_str(&text).map_err(|e| format!("secrets.json 解析失败，已保留原文件: {e}")),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Default::default()),
+        Err(e) => Err(format!("读取 secrets.json 失败: {e}")),
+    }
 }
 
 fn write_secrets_map(app: &AppHandle, secrets: &serde_json::Map<String, Value>) -> Result<(), String> {
     let path = st_data_dir(app).join("default-user").join("secrets.json");
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
     let txt = serde_json::to_string_pretty(secrets).map_err(|e| e.to_string())?;
-    fs::write(&path, txt).map_err(|e| format!("写入 secrets.json 失败: {}", e))?;
-    Ok(())
+    write_private_file(&path, &txt)
 }
 
 fn host_of(url: &str) -> String {
@@ -1539,29 +1529,51 @@ fn host_of(url: &str) -> String {
         .to_lowercase()
 }
 
+fn validate_chat_provider(provider: &ApiProvider) -> Result<(), String> {
+    if !provider.enabled { return Err("该供应商已停用，请先启用".into()); }
+    if provider.model.trim().is_empty() { return Err("请先填写聊天模型".into()); }
+    let url = reqwest::Url::parse(provider.base_url.trim()).map_err(|_| "请填写有效的 API 地址")?;
+    if !matches!(url.scheme(), "http" | "https") || !url.has_host() {
+        return Err("请填写有效的 API 地址".into());
+    }
+    let key = provider.api_key.trim();
+    if key.contains('*') { return Err("密钥不完整，请重新登录或填写完整密钥".into()); }
+    if provider.id == "deepseek_tavern" && key.is_empty() {
+        return Err("未取得聊天密钥，请重新登录像素酒馆".into());
+    }
+    Ok(())
+}
+
 fn apply_provider_chat_settings(
     settings: &mut Value,
     secrets: &mut serde_json::Map<String, Value>,
     provider: &ApiProvider,
-) -> String {
-    let oai = settings
-        .as_object_mut()
-        .and_then(|o| {
-            o.entry("oai_settings".to_string()).or_insert_with(|| json!({}));
-            o.get_mut("oai_settings").and_then(|v| v.as_object_mut())
-        });
-    let Some(oai) = oai else {
-        return "settings.json 结构异常".to_string();
-    };
-    let base = provider.base_url.trim_end_matches('/').to_string();
+) -> Result<String, String> {
+    validate_chat_provider(provider)?;
+    let root = settings.as_object_mut().ok_or("settings.json 结构异常")?;
+    // ST routes generation using main_api even when the OpenAI status light is green.
+    root.insert("main_api".into(), json!("openai"));
+    root.entry("power_user").or_insert_with(|| json!({})).as_object_mut()
+        .ok_or("power_user 结构异常")?.insert("auto_connect".into(), json!(true));
+    root.entry("accountStorage").or_insert_with(|| json!({})).as_object_mut()
+        .ok_or("accountStorage 结构异常")?.insert("tavernLauncherChatRevision".into(), json!(uuid::Uuid::new_v4().to_string()));
+    let base = format_base(provider);
+    let account = root.get_mut("accountStorage").and_then(Value::as_object_mut).ok_or("accountStorage 结构异常")?;
+    if provider.format == "responses" {
+        account.insert("tavernLauncherResponsesEndpoint".into(), json!(base));
+    } else {
+        account.remove("tavernLauncherResponsesEndpoint");
+    }
+    let oai = root.entry("oai_settings").or_insert_with(|| json!({})).as_object_mut()
+        .ok_or("oai_settings 结构异常")?;
     let key = provider.api_key.trim().to_string();
     let model = provider.model.trim().to_string();
 
-    match provider.format.as_str() {
+    let note = match provider.format.as_str() {
         "anthropic" => {
             oai.insert("chat_completion_source".into(), json!("claude"));
             oai.insert("claude_model".into(), json!(model));
-            if key.is_empty() { secrets.remove("api_key_claude"); } else { ensure_secret(secrets, "api_key_claude", &key); }
+            ensure_secret(secrets, "api_key_claude", &key);
             if !base.is_empty() && host_of(&base) != "api.anthropic.com" {
                 oai.insert("reverse_proxy".into(), json!(base));
                 oai.insert("proxy_password".into(), json!(key));
@@ -1574,7 +1586,7 @@ fn apply_provider_chat_settings(
         "google" => {
             oai.insert("chat_completion_source".into(), json!("makersuite"));
             oai.insert("google_model".into(), json!(model));
-            if key.is_empty() { secrets.remove("api_key_makersuite"); } else { ensure_secret(secrets, "api_key_makersuite", &key); }
+            ensure_secret(secrets, "api_key_makersuite", &key);
             if !base.is_empty() && host_of(&base) != "generativelanguage.googleapis.com" {
                 oai.insert("reverse_proxy".into(), json!(base));
                 oai.insert("proxy_password".into(), json!(key));
@@ -1587,14 +1599,19 @@ fn apply_provider_chat_settings(
         // openai / responses：ST 使用 custom (OpenAI 兼容 chat/completions) 源
         _ => {
             oai.insert("chat_completion_source".into(), json!("custom"));
+            if oai.get("custom_url").and_then(Value::as_str) != Some(base.as_str()) {
+                for k in ["custom_include_headers", "custom_include_body", "custom_exclude_body"] { oai.remove(k); }
+            }
             oai.insert("custom_url".into(), json!(base));
             oai.insert("custom_model".into(), json!(model));
             oai.insert("reverse_proxy".into(), json!(""));
             oai.insert("proxy_password".into(), json!(""));
-            if key.is_empty() { secrets.remove("api_key_custom"); } else { ensure_secret(secrets, "api_key_custom", &key); }
-            format!("OpenAI 兼容 ({})", provider.name)
+            ensure_secret(secrets, "api_key_custom", &key);
+            let protocol = if provider.format == "responses" { "OpenAI Responses" } else { "OpenAI 兼容" };
+            format!("{protocol} ({})", provider.name)
         }
-    }
+    };
+    Ok(note)
 }
 
 /// 像素酒馆主题（与 chat.xstavern.com 视觉风格一致）
@@ -1787,9 +1804,7 @@ router.post('/tavern-transcribe', async (req, res) => {
         const body = req.body || {};
         if (!body.audio) return res.status(400).json({ error: '缺少音频数据' });
         const dirs = req.user.directories;
-        const key = readSecret(dirs, SECRET_KEYS.CUSTOM_OPENAI_TTS)
-            || readSecret(dirs, SECRET_KEYS.CUSTOM)
-            || readSecret(dirs, SECRET_KEYS.OPENAI);
+        const key = readSecret(dirs, 'api_key_tavern_launcher');
         if (!key) return res.status(400).json({ error: '未找到酒馆专属大模型 API Key，请先在启动器登录像素酒馆账号' });
         const b64 = String(body.audio).includes(',') ? String(body.audio).split(',')[1] : String(body.audio);
         const buf = Buffer.from(b64, 'base64');
@@ -1832,9 +1847,7 @@ router.post('/tavern-breeze-session', async (req, res) => {
     try {
         const b = req.body || {};
         const dirs = req.user.directories;
-        const key = readSecret(dirs, SECRET_KEYS.CUSTOM_OPENAI_TTS)
-            || readSecret(dirs, SECRET_KEYS.CUSTOM)
-            || readSecret(dirs, SECRET_KEYS.OPENAI);
+        const key = readSecret(dirs, 'api_key_tavern_launcher');
         if (!key) return res.status(400).json({ error: '未找到酒馆专属大模型 API Key，请先在启动器登录像素酒馆账号' });
         const voice = String(b.voice || 'voc_BfHgYrij_zV1E98djBzbzgpx').trim();
         const url = 'https://deepseektavern.com/v1/tts-breeze/text-to-speech/' + encodeURIComponent(voice) + '/realtime-sessions';
@@ -1983,37 +1996,42 @@ router.post('/tavern-breeze-session', async (req, res) => {
     notes
 }
 
-async fn apply_provider_internal(app: &AppHandle, provider: &ApiProvider, with_media: bool) -> Result<Vec<String>, String> {
-    let mut notes: Vec<String> = Vec::new();
-    let st_data = st_data_dir(app);
-    if !st_data.exists() {
-        return Err("SillyTavern 数据目录不存在，请先启动一次酒馆".to_string());
-    }
-    let mut settings = read_settings_json(app);
-    let mut secrets = read_secrets_map(app);
+fn account_key_ready(app: &AppHandle) -> bool {
+    load_session(app).is_none_or(|s| s.launcher_key_ready)
+}
 
-    let chat_note = apply_provider_chat_settings(&mut settings, &mut secrets, provider);
-    notes.push(format!("聊天 API → {}", chat_note));
-    // ST 默认不会在页面加载时自动连接 API（会显示「未连接到 API！」需要手动点插头），
-    // 这里打开 auto_connect，让打开酒馆即可直接聊天
-    if let Some(pu) = settings.get_mut("power_user").and_then(|v| v.as_object_mut()) {
-        pu.insert("auto_connect".into(), json!(true));
+fn official_provider(providers: &ApiProviderStore) -> Option<&ApiProvider> {
+    providers.providers.iter().find(|p| p.id == "deepseek_tavern" && p.enabled
+        && p.base_url.trim_end_matches('/') == format!("{TAVERN_BASE}/v1")
+        && !p.api_key.trim().is_empty() && !p.api_key.contains('*'))
+}
+
+fn apply_provider_internal(app: &AppHandle, provider: Option<&ApiProvider>, with_media: bool) -> Result<Vec<String>, String> {
+    static APPLY: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _lock = APPLY.lock().map_err(|_| "酒馆配置写入失败，请重启启动器")?;
+    let mut notes: Vec<String> = Vec::new();
+    let mut settings = read_settings_json(app)?;
+    let old_secrets = read_secrets_map(app)?;
+    let mut secrets = old_secrets.clone();
+
+    if let Some(p) = provider {
+        if p.id == "deepseek_tavern" && !account_key_ready(app) {
+            return Err("未取得本次登录的聊天密钥，请重新登录像素酒馆".into());
+        }
+        let chat_note = apply_provider_chat_settings(&mut settings, &mut secrets, p)?;
+        notes.push(format!("聊天 API → {}，模型 {}。已打开的酒馆页面请先刷新。", chat_note, p.model));
     }
 
     if with_media {
         let cfg = crate::config::read_app_config_from_disk(app).pixel_tavern;
-        // 找一个酒馆专属大模型/可用的 key 用于 TTS 与生图（优先 deepseektavern 供应商）
-        let providers = load_providers(app).await.unwrap_or_default();
-        let tavern_provider = providers
-            .providers
-            .iter()
-            .find(|p| host_of(&p.base_url).contains("deepseektavern.com"))
-            .or_else(|| providers.providers.iter().find(|p| p.id == "deepseek_tavern"));
-        let media_key = tavern_provider.map(|p| p.api_key.clone()).unwrap_or_else(|| provider.api_key.clone());
+        let providers = load_providers_sync(app)?;
+        let tavern_provider = official_provider(&providers).filter(|_| account_key_ready(app));
+        let media_key = tavern_provider.map(|p| p.api_key.clone()).unwrap_or_default();
         let media_base = tavern_provider
             .map(|p| p.base_url.trim_end_matches('/').to_string())
             .unwrap_or_else(|| format!("{}/v1", TAVERN_BASE));
 
+        ensure_secret(&mut secrets, "api_key_tavern_launcher", &media_key);
         if cfg.auto_apply_tts && !media_key.is_empty() && !media_key.contains('*') {
             ensure_secret(&mut secrets, "api_key_custom_openai_tts", &media_key);
             if let Some(es) = settings.get_mut("extension_settings").and_then(|v| v.as_object_mut()) {
@@ -2064,8 +2082,11 @@ async fn apply_provider_internal(app: &AppHandle, provider: &ApiProvider, with_m
         }
     }
 
-    write_secrets_map(app, &secrets)?;
-    write_settings_json(app, &settings)?;
+    if secrets != old_secrets { write_secrets_map(app, &secrets)?; }
+    if let Err(err) = write_settings_json(app, &settings) {
+        if secrets != old_secrets { write_secrets_map(app, &old_secrets)?; }
+        return Err(err);
+    }
     if !with_media {
         // 仅应用 API 时也确保内置语言/生图补丁已就绪（幂等）
         if let Some(st_root) = st_root_dir(app) {
@@ -2087,8 +2108,7 @@ pub async fn pt_apply_to_st(app: AppHandle) -> Result<Vec<String>, String> {
         .or_else(|| providers.providers.iter().find(|p| p.enabled))
         .cloned()
         .ok_or_else(|| "还没有配置任何 API 供应商".to_string())?;
-    let notes = apply_provider_internal(&app, &provider, true).await?;
-    Ok(notes)
+    apply_provider_internal(&app, Some(&provider), true)
 }
 
 /// 内置 SillyTavern 预设统一上限：上下文长度 1M、最大回复长度 2w（避免思考过长吃掉正文）
@@ -2097,7 +2117,7 @@ pub fn enforce_preset_context_limits(app: &AppHandle) {
     const MAX_TOKENS: i64 = 20_000;
 
     // 1) 当前激活的 oai_settings
-    let mut settings = read_settings_json(app);
+    let Ok(mut settings) = read_settings_json(app) else { return };
     let mut settings_dirty = false;
     if let Some(oai) = settings.as_object_mut().and_then(|o| {
         o.entry("oai_settings".to_string()).or_insert_with(|| json!({}));
@@ -2170,29 +2190,22 @@ pub async fn apply_on_st_start(app: &AppHandle) {
             return;
         }
     };
-    let provider = providers
-        .providers
-        .iter()
-        .find(|p| p.id == providers.active_id)
-        .or_else(|| providers.providers.iter().find(|p| p.enabled))
-        .cloned();
-    match provider {
-        Some(p) => match apply_provider_internal(app, &p, true).await {
-            Ok(list) => tracing::info!("像素酒馆集成已自动应用: {:?}", list),
-            Err(e) => tracing::debug!("像素酒馆自动应用跳过: {}", e),
-        },
-        None => tracing::debug!("像素酒馆自动应用跳过: 未配置 API 供应商"),
+    // Do not overwrite a manually configured ST connection with an empty starter
+    // provider, a disabled provider, or when only media/theme integration is on.
+    let provider = providers.providers.iter().find(|p| p.id == providers.active_id)
+        .filter(|p| cfg.auto_apply_api && validate_chat_provider(p).is_ok())
+        .filter(|p| p.id != "deepseek_tavern" || account_key_ready(app));
+    match apply_provider_internal(app, provider, true) {
+        Ok(list) => tracing::info!("像素酒馆集成已自动应用: {:?}", list),
+        Err(e) => tracing::warn!("像素酒馆自动应用跳过: {}", e),
     }
 }
 
 /// 读取当前默认的酒馆专属大模型 key/base（供启动酒馆时设置环境变量）
 pub fn get_tavern_env(app: &AppHandle) -> Option<(String, String)> {
     let providers = load_providers_sync(app).ok()?;
-    let p = providers
-        .providers
-        .iter()
-        .find(|p| host_of(&p.base_url).contains("deepseektavern.com") && !p.api_key.is_empty() && !p.api_key.contains('*'))
-        .or_else(|| providers.providers.iter().find(|p| p.id == "deepseek_tavern" && !p.api_key.is_empty()))?;
+    if !account_key_ready(app) { return None; }
+    let p = official_provider(&providers)?;
     Some((
         p.base_url.trim_end_matches('/').to_string(),
         p.api_key.clone(),
@@ -2334,7 +2347,7 @@ pub async fn pt_import_resource(
             if scripts.is_empty() {
                 return Err("正则文件为空".to_string());
             }
-            let mut settings = read_settings_json(&app);
+            let mut settings = read_settings_json(&app)?;
             let added = patch_world_info_in_settings(&mut settings, &[], &scripts);
             write_settings_json(&app, &settings)?;
             path_buf = st_settings_path(&app);
@@ -2448,13 +2461,29 @@ pub fn ensure_builtin_extensions(app: &AppHandle) {
         if !src.join("manifest.json").exists() { continue; }
         let dst = dst_root.join(name);
         if dst.join("manifest.json").exists() {
+            // Previous releases shipped a ZIP without .git. Only migrate the
+            // identical shipped manifest; leave Git installs/customizations alone.
+            if name == "JS-Slash-Runner" && !dst.join(".git").exists() {
+                let read = |dir: &Path| fs::read_to_string(dir.join("manifest.json")).ok()
+                    .and_then(|text| serde_json::from_str::<Value>(&text).ok());
+                if let (Some(mut old), Some(new)) = (read(&dst), read(&src)) {
+                    if old["auto_update"] == true && new["auto_update"] == false {
+                        old["auto_update"] = json!(false);
+                        if old == new {
+                            let _ = write_private_file(&dst.join("manifest.json"), &new.to_string());
+                        }
+                    }
+                }
+            }
             continue;
         }
+        // Disabled plugins use manifest.json.disable. Never replace such a directory
+        // or a user's partial install when seeding defaults.
+        if dst.exists() { continue; }
         let _ = fs::create_dir_all(&dst_root);
         let staging = dst_root.join(format!(".installing-{}", name.to_string_lossy()));
         let _ = fs::remove_dir_all(&staging);
         if copy_dir_recursive(&src, &staging).is_ok() && staging.join("manifest.json").exists() {
-            let _ = fs::remove_dir_all(&dst);
             match fs::rename(&staging, &dst) {
                 Ok(_) => tracing::info!("已默认安装内置扩展: {} -> {:?}", name.to_string_lossy(), dst),
                 Err(e) => {
@@ -2623,7 +2652,7 @@ pub fn load_providers_sync(app: &AppHandle) -> Result<ApiProviderStore, String> 
         }
     }
     // 迁移旧 secrets.json
-    let secrets = read_secrets_map(app);
+    let secrets = read_secrets_map(app)?;
     let mut providers: Vec<ApiProvider> = Vec::new();
     let dt = secrets.get("deepseek_tavern");
     let dt_key = dt.and_then(|v| v.get("apiKey")).and_then(|v| v.as_str()).unwrap_or("").to_string();
@@ -2699,7 +2728,7 @@ fn persist_providers(app: &AppHandle, store: &ApiProviderStore) -> Result<(), St
                     map.insert(k, v);
                 }
                 if let Ok(txt) = serde_json::to_string_pretty(&map) {
-                    let _ = fs::write(&path, txt);
+                    write_private_file(&path, &txt)?;
                 }
             }
         }
@@ -2750,7 +2779,12 @@ pub struct ProviderTestResult {
 }
 
 fn format_base(provider: &ApiProvider) -> String {
-    provider.base_url.trim_end_matches('/').to_string()
+    let base = provider.base_url.trim().trim_end_matches('/');
+    if matches!(provider.format.as_str(), "openai" | "responses") {
+        let suffix = if provider.format == "responses" { "/responses" } else { "/chat/completions" };
+        return base.strip_suffix(suffix).unwrap_or(base).trim_end_matches('/').to_string();
+    }
+    base.to_string()
 }
 
 /// 获取供应商模型列表（兼容四种格式）
@@ -2842,8 +2876,9 @@ pub async fn pt_fetch_provider_models(app: AppHandle, provider: ApiProvider) -> 
 pub async fn pt_test_provider(app: AppHandle, provider: ApiProvider) -> Result<ProviderTestResult, String> {
     match fetch_models_for(&app, &provider).await {
         Ok(models) => Ok(ProviderTestResult {
-            ok: true,
-            msg: format!("连接成功，发现 {} 个模型", models.len()),
+            ok: !models.is_empty(),
+            msg: if models.is_empty() { "未获取到模型，请检查地址或手动输入模型名".into() }
+                else { format!("已获取 {} 个模型，请在酒馆中发送消息验证回复", models.len()) },
             models,
         }),
         Err(e) => Ok(ProviderTestResult {
@@ -2863,7 +2898,7 @@ pub async fn pt_apply_provider_to_st(app: AppHandle, id: String) -> Result<Vec<S
         .find(|p| p.id == id)
         .cloned()
         .ok_or_else(|| "未找到该 API 供应商".to_string())?;
-    apply_provider_internal(&app, &provider, false).await
+    apply_provider_internal(&app, Some(&provider), false)
 }
 
 #[tauri::command]
@@ -2943,4 +2978,110 @@ pub async fn pt_fetch_image(app: AppHandle, url: String) -> Result<String, Strin
     }
     let b64 = crate::deep_tavern::character_reader::simple_base64_encode(&bytes);
     Ok(format!("data:{};base64,{}", content_type, b64))
+}
+
+#[cfg(test)]
+mod launcher_chat_tests {
+    use super::*;
+
+    fn provider() -> ApiProvider {
+        ApiProvider {
+            id: "local".into(),
+            name: "test".into(),
+            base_url: "http://127.0.0.1:8080/v1/chat/completions/".into(),
+            api_key: "test-slot".into(),
+            format: "openai".into(),
+            model: "test-model".into(),
+            enabled: true,
+            is_default: false,
+        }
+    }
+
+    #[test]
+    fn applying_a_chat_model_selects_the_st_dispatcher_and_preserves_user_fields() {
+        let mut settings = json!({
+            "main_api": "koboldhorde", "accountStorage": { "another": "42" },
+            "power_user": { "theme": "my theme" },
+            "oai_settings": { "custom_url": "https://previous.invalid", "custom_include_headers": "old" }
+        });
+        let mut secrets = serde_json::Map::new();
+        apply_provider_chat_settings(&mut settings, &mut secrets, &provider()).unwrap();
+        assert_eq!(settings["main_api"], "openai");
+        assert_eq!(settings["oai_settings"]["custom_url"], "http://127.0.0.1:8080/v1");
+        assert_eq!(settings["oai_settings"]["custom_model"], "test-model");
+        assert!(settings["oai_settings"]["custom_include_headers"].is_null());
+        assert_eq!(settings["power_user"]["auto_connect"], true);
+        assert_eq!(settings["power_user"]["theme"], "my theme");
+        assert_eq!(settings["accountStorage"]["another"], "42");
+        let revision = settings["accountStorage"]["tavernLauncherChatRevision"].clone();
+        let slot_id = secrets["api_key_custom"][0]["id"].clone();
+        apply_provider_chat_settings(&mut settings, &mut secrets, &provider()).unwrap();
+        assert_ne!(settings["accountStorage"]["tavernLauncherChatRevision"], revision);
+        assert_eq!(secrets["api_key_custom"][0]["id"], slot_id);
+    }
+
+    #[test]
+    fn api_keys_are_switched_without_deleting_manual_slots() {
+        let mut secrets = serde_json::Map::new();
+        secrets.insert("api_key_custom".into(), json!([{
+            "id": "manual", "active": true, "label": "custom", "value": "original"
+        }]));
+        ensure_secret(&mut secrets, "api_key_custom", "replacement");
+        assert_eq!(secrets["api_key_custom"][0]["active"], false);
+        assert_eq!(secrets["api_key_custom"][1]["active"], true);
+        ensure_secret(&mut secrets, "api_key_custom", "");
+        assert_eq!(secrets["api_key_custom"].as_array().unwrap().len(), 1);
+        assert_eq!(secrets["api_key_custom"][0]["id"], "manual");
+        assert_eq!(secrets["api_key_custom"][0]["active"], false);
+        ensure_secret(&mut secrets, "api_key_custom", "original");
+        assert_eq!(secrets["api_key_custom"][0]["id"], "manual");
+        assert_eq!(secrets["api_key_custom"][0]["active"], true);
+    }
+
+    #[test]
+    fn invalid_or_placeholder_providers_cannot_overwrite_a_working_connection() {
+        let mut settings = json!({"main_api":"textgenerationwebui"});
+        let mut secrets = serde_json::Map::new();
+        for bad in [
+            ApiProvider { enabled: false, ..provider() },
+            ApiProvider { base_url: "file:///tmp".into(), ..provider() },
+            ApiProvider { model: "".into(), ..provider() },
+            ApiProvider { api_key: "abc****".into(), ..provider() },
+            ApiProvider { id: "deepseek_tavern".into(), api_key: "".into(), ..provider() },
+        ] {
+            assert!(apply_provider_chat_settings(&mut settings, &mut secrets, &bad).is_err());
+            assert_eq!(settings, json!({"main_api":"textgenerationwebui"}));
+            assert!(secrets.is_empty());
+        }
+    }
+
+    #[test]
+    fn other_chat_sources_also_require_openai_as_main_api() {
+        for (format, source, field) in [("google", "makersuite", "google_model"), ("anthropic", "claude", "claude_model")] {
+            let mut s = json!({});
+            let mut keys = serde_json::Map::new();
+            let p = ApiProvider { format: format.into(), ..provider() };
+            apply_provider_chat_settings(&mut s, &mut keys, &p).unwrap();
+            assert_eq!(s["main_api"], "openai");
+            assert_eq!(s["oai_settings"]["chat_completion_source"], source);
+            assert_eq!(s["oai_settings"][field], "test-model");
+            assert_eq!(s["power_user"]["auto_connect"], true);
+        }
+    }
+
+    #[test]
+    fn first_launch_after_early_login_merges_nested_defaults() {
+        let mut s = json!({"main_api":"openai","power_user":{"theme":"custom"},"oai_settings":{"custom_model":"my-model"}});
+        crate::ui_themes::complete_initial_settings(&mut s, &json!({
+            "firstRun":true, "main_api":"koboldhorde", "power_user":{"theme":"default","tokenizer":1},
+            "oai_settings":{"custom_model":"","stream_openai":true},"extension_settings":{"tts":{"currentProvider":"System"}}
+        }));
+        assert_eq!(s["firstRun"], true);
+        assert_eq!(s["power_user"]["tokenizer"], 1);
+        assert_eq!(s["power_user"]["theme"], "custom");
+        assert_eq!(s["oai_settings"]["custom_model"], "my-model");
+        assert_eq!(s["oai_settings"]["stream_openai"], true);
+        assert_eq!(s["main_api"], "openai");
+        assert_eq!(s["extension_settings"]["tts"]["currentProvider"], "System");
+    }
 }

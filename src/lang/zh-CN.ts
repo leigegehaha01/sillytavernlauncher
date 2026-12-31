@@ -784,9 +784,12 @@ export default {
     regex: {
       title: '正则',
       noScripts: '未找到正则脚本',
-      noScriptsHint: '请导入 .json 或 .js 格式的正则脚本文件',
+      noScriptsHint: '停止酒馆后导入正则 JSON，再到酒馆的「扩展 → 正则」里启用。JS 文件仅归档。',
+      register: '导入到酒馆',
+      archived: '仅归档',
+      archiveSuccess: '已归档 {name}，不会执行 JS',
       addRegex: '导入正则',
-      importSuccessMsg: '成功导入正则脚本 {name}',
+      importSuccessMsg: '已导入 {name}，请在酒馆的正则扩展中启用',
       totalScripts: '共 {count} 个',
     },
     migrate: {

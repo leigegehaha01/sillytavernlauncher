@@ -95,7 +95,7 @@ const modelLists = reactive<Record<string, string[]>>({})
 const applying = reactive<Record<string, boolean>>({})
 
 const isTavernProvider = (p: ApiProvider) =>
-  p.id === TAVERN_PROVIDER_ID || /deepseektavern\.com/i.test(p.baseUrl || '')
+  p.id === TAVERN_PROVIDER_ID
 
 // 酒馆专属大模型已在页面顶部账户区域统一管理，供应商列表只展示其他自定义 API
 const visibleProviders = computed(() => store.providers.filter(p => !isTavernProvider(p)))
@@ -148,6 +148,7 @@ const saveAll = async () => {
     }
     await invoke('pt_save_providers', { store: normalized })
     toast.success('API 配置已保存')
+    return true
   } catch (e: any) {
     toast.error('保存失败: ' + String(e))
   } finally {
@@ -161,7 +162,7 @@ const applyActiveToSt = async () => {
   applying[id] = true
   try {
     if (!isTauri) return
-    await saveAll()
+    if (!await saveAll()) return
     const provider = store.providers.find(p => p.id === id)
     const notes = provider && isTavernProvider(provider)
       ? await invoke<string[]>('pt_apply_to_st')
@@ -181,7 +182,7 @@ const testProvider = async (p: ApiProvider) => {
   try {
     const result = await invoke<{ ok: boolean; msg: string; models: string[] }>('pt_test_provider', { provider: p })
     if (result.ok) {
-      toast.success(result.msg || '连接成功')
+      toast.success(result.msg || '已获取模型列表')
       if (result.models?.length) modelLists[p.id] = result.models
     } else {
       toast.error(result.msg || '连接失败')
@@ -287,22 +288,11 @@ const persistPixelTavernConfig = async () => {
 
 /** 将当前选中的酒馆专属大模型同步到供应商配置并设为当前 */
 const syncTavernProviderSelection = async () => {
-  let tp = store.providers.find(p => isTavernProvider(p))
-  if (!tp) {
-    tp = {
-      id: TAVERN_PROVIDER_ID,
-      name: '酒馆专属大模型',
-      format: 'openai',
-      baseUrl: 'https://deepseektavern.com/v1',
-      apiKey: '',
-      model: applyModel.value,
-      enabled: true,
-      isDefault: true,
-    }
-    store.providers.unshift(tp)
-  }
+  const tp = tavernProvider.value
+  if (!tp?.apiKey || !account.value?.hasApiKey) throw new Error('未取得当前账号的聊天密钥，请重新登录')
+  if (!applyModel.value.trim()) throw new Error('请先选择聊天模型')
   tp.format = 'openai'
-  tp.baseUrl = tp.baseUrl || 'https://deepseektavern.com/v1'
+  tp.baseUrl = 'https://deepseektavern.com/v1'
   tp.model = applyModel.value
   tp.enabled = true
   store.activeId = tp.id
@@ -340,12 +330,12 @@ const applyPtCfg = async () => {
   ptApplyNotes.value = []
   modelApplyNotes.value = []
   try {
-    await persistPixelTavernConfig()
     await syncTavernProviderSelection()
+    await persistPixelTavernConfig()
     const notes = await invoke<string[]>('pt_apply_to_st')
     ptApplyNotes.value = notes || []
     modelApplyNotes.value = notes || []
-    toast.success('已应用到当前选中的酒馆版本')
+    toast.success('已应用到当前酒馆，已打开的酒馆页面请先刷新。')
   } catch (e: any) {
     toast.error('应用失败: ' + (typeof e === 'string' ? e : e?.message || String(e)))
   } finally {
@@ -378,7 +368,8 @@ const doLogin = async () => {
     })
     account.value = info
     loginForm.password = ''
-    toast.success('登录成功！已自动生成 launch-tavern-chat 密钥，请选择模型并应用到 SillyTavern')
+    if (info.hasApiKey) toast.success('已获取聊天密钥，请选择模型并应用到 SillyTavern')
+    else toast.error('已登录像素酒馆，但未取得聊天密钥，请退出后重新登录。')
     await loadProviders()
     const tp = store.providers.find(p => isTavernProvider(p))
     if (tp?.model) applyModel.value = tp.model
@@ -423,13 +414,13 @@ const applyTavernModel = async () => {
   modelApplyNotes.value = []
   ptApplyNotes.value = []
   try {
-    // 找到或创建酒馆专属大模型供应商（登录时 backend 已写入 launch-tavern-chat 密钥）
+    // 仅使用本次登录确认的酒馆供应商。
     await syncTavernProviderSelection()
     await persistPixelTavernConfig()
     const notes = await invoke<string[]>('pt_apply_to_st')
     modelApplyNotes.value = notes || []
     ptApplyNotes.value = notes || []
-    toast.success(`已将 ${applyModel.value} 应用到 SillyTavern`)
+    toast.success(`已应用 ${applyModel.value}。已打开的酒馆页面请先刷新，再发送消息。`)
   } catch (e: any) {
     toast.error('应用失败: ' + (typeof e === 'string' ? e : e?.message || String(e)))
   } finally {
@@ -523,7 +514,7 @@ onMounted(() => {
             </button>
           </div>
           <div class="text-[11px] leading-relaxed" style="color: #7f8a7a;">
-            登录后已自动生成 <code style="color:#e5b65b;">launch-tavern-chat</code> 密钥并写入酒馆专属大模型供应商，直接选模型点「应用」即可，无需再填写 API 地址与密钥；TTS、图片生成与主题会自动一同配置。
+            登录后自动获取 <code style="color:#e5b65b;">launch-tavern-chat</code> 密钥。应用模型后，请刷新已打开的酒馆页面，再发消息验证角色回复。
           </div>
           <div v-if="modelApplyNotes.length" class="rounded-lg p-2.5 text-[11px] space-y-1"
             style="background: #1b201c; border: 1px solid #263c2a; color: #aaa994;">
@@ -646,7 +637,7 @@ onMounted(() => {
             <PhCheckCircle :size="14" style="color: #74a66d;" /> {{ ptCfgSaving ? '保存中...' : '保存设置' }}
           </button>
           <button class="px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 active:scale-95 disabled:opacity-50"
-            :disabled="ptCfgApplying"
+            :disabled="ptCfgApplying || !account?.hasApiKey"
             style="background: linear-gradient(180deg, #e5b65b, #c2973c); color: #14110b; border: 2px solid #ffd986;"
             @click="applyPtCfg">
             <PhLightning :size="14" /> {{ ptCfgApplying ? '应用中...' : '立即应用到 SillyTavern' }}

@@ -5,6 +5,19 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/) 规范。
 
 ---
+
+## [3.2.12] - 2026-12-31
+
+### 修复
+
+- 修复 Android 服务启动、网页进程被回收后的恢复及重启状态。运行库已在 4 KB 和 16 KB 内存页的 Android 16 模拟器上验证。
+- 应用模型时同步主聊天接口、模型和密钥。修复旧页面自动保存覆盖新配置，保留其他密钥和历史记录。
+- Windows ARM64 修复读取角色图后服务异常退出。Windows 和 macOS 分别内置对应平台与架构的 Node.js 22.24.0。
+- 桌面端修复自备 API 配置状态、用户扩展位置与独立正则导入。保留 v3.2.11 新春开屏。
+- [发布说明与六份文件的 SHA-256](https://github.com/leigegehaha01/sillytavernlauncher/releases/tag/v3.2.12)
+
+[完整版本记录](https://launch.deepseektavern.com/changelog.html)
+
 ## [1.0.8] - 2026-04-10
 
 ## 修复

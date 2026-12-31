@@ -242,7 +242,29 @@ final class TavernManager {
             var power = settings["power_user"] as? [String: Any] ?? [:]
             power["auto_connect"] = true
             settings["power_user"] = power
-            try writeJson(settingsFile, settings)
+            settings["main_api"] = "openai"
+
+            let secretsFile = userDir.appendingPathComponent("secrets.json")
+            let existed = fileManager.fileExists(atPath: secretsFile.path)
+            let saved = existed ? try jsonObject(secretsFile) : [:]
+            var secrets = saved
+            guard var keys = (secrets["api_key_custom"] ?? []) as? [[String: Any]] else {
+                throw NSError(domain: "TavernMobile", code: 4, userInfo: [NSLocalizedDescriptionKey: "自定义 API 密钥格式异常，原配置已保留"])
+            }
+            let match = keys.firstIndex { ($0["value"] as? String) == key }
+            for i in keys.indices { keys[i]["active"] = (i == match) }
+            if match == nil {
+                keys.append(["id": UUID().uuidString, "value": key, "label": "酒馆启动器移动版", "active": true])
+            }
+            secrets["api_key_custom"] = keys
+            try writeJson(secretsFile, secrets)
+            do {
+                try writeJson(settingsFile, settings)
+            } catch {
+                if existed { try writeJson(secretsFile, saved) }
+                else { try fileManager.removeItem(at: secretsFile) }
+                throw error
+            }
 
             let presetDir = userDir.appendingPathComponent("OpenAI Settings", isDirectory: true)
             if let files = try? fileManager.contentsOfDirectory(at: presetDir, includingPropertiesForKeys: nil) {
@@ -256,15 +278,6 @@ final class TavernManager {
                 }
             }
 
-            let secretsFile = userDir.appendingPathComponent("secrets.json")
-            var secrets = (try? jsonObject(secretsFile)) ?? [:]
-            secrets["api_key_custom"] = [[
-                "id": UUID().uuidString,
-                "value": key,
-                "label": "酒馆启动器移动版",
-                "active": true
-            ]]
-            try writeJson(secretsFile, secrets)
             return ["ok": true, "message": "已写入本地 SillyTavern：OpenAI 兼容（\(mdl)），上下文 1M / 最大回复 2w。重启或刷新 SillyTavern 页面后生效。"]
         } catch {
             return ["ok": false, "error": error.localizedDescription]

@@ -8,7 +8,7 @@
 
 一键启动 **内置 SillyTavern 1.19.1**，自动配置酒馆专属大模型、TTS、生图与主题皮肤；内置角色卡集市、常用插件一键安装、多 API 供应商管理与版本管理。
 
-[![Version](https://img.shields.io/badge/version-3.2.8-e5b65b?style=for-the-badge)](https://github.com/leigegehaha01/sillytavernlauncher/releases)
+[![Version](https://img.shields.io/badge/version-3.2.12-e5b65b?style=for-the-badge)](https://github.com/leigegehaha01/sillytavernlauncher/releases)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Android%20%7C%20iOS-1e7a46?style=for-the-badge)](#-下载安装)
 [![License](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue?style=for-the-badge)](LICENSE)
 [![Website](https://img.shields.io/badge/官网-launch.deepseektavern.com-c0392b?style=for-the-badge)](https://launch.deepseektavern.com/)
@@ -17,33 +17,23 @@
 
 </div>
 
-![圣诞特别版开屏动画](assets/screenshots/splash.png)
+## v3.2.12 · 启动稳定性与角色回复修复
 
-> 🧩 **v3.2.8 · 修复内置预设导入（2026-12-30）**
->
-> 💳 **v3.2.7 · 修复内嵌支付渠道（2026-12-25）**
->
-> 💳 **v3.2.6 · 新增内嵌支付渠道（2026-12-25）**
->
-> 🧩 **v3.2.5 · 语音插件支持用户自由配置 ASR 模型（2026-12-23）**：两个语音插件都支持独立使用，不再强制依赖酒馆专属大模型 / 像素酒馆默认模型。语音输入在设置中选择「自定义 OpenAI 兼容 ASR」填写自己的 Base URL、API Key 与模型名即可使用自己的 ASR 模型（也支持酒馆本地 Whisper / 浏览器识别）；语音通话在 ⚙ 语音设置中同样可切换自定义 OpenAI 兼容 ASR（Base URL / API Key / 模型名）或酒馆本地 Whisper，并支持自定义 TTS（Breeze）模型名。同步更新两个 MIT 开源插件仓库与官网语音插件专题页（https://launch.deepseektavern.com/plugins.html）。
->
-> 🎙️ **v3.2.4 · 语音输入 + 微信通话式语音对话插件（2026-12-22）**：启动器桌面端与 Android 内置两个新语音插件并默认安装。**语音输入**：按住麦克风说话，默认调用酒馆专属大模型 `tavern-asr` 转成文字填入输入框，方便聊天与文字创作；**语音通话**：微信电话式全屏界面，点击「语音通话」接通后按住说话、松开发送，角色通过 `tavern-tts-breeze` 实时 WebSocket 语音边生成边回答，支持随时打断、实时字幕、通话计时与可拖动放大的字幕文本框。同步补齐酒馆服务端 ASR / Breeze 会话代理、HuggingFace 镜像、Android 麦克风权限与移动端适配；桌面端与 Android 同步更新。
->
-> 🛠️ **v3.2.3 · 修复 UI 美化主题不生效（2026-12-22）**：修复桌面端与 Android 应用 UI 美化主题后 SillyTavern 界面不变的问题。ST 1.19 页面加载时只读取 `settings.json → power_user` 中的色值、`custom_css` 等主题字段，不会按主题名反查主题文件；现在应用主题时会把主题 JSON 全量字段合并进 `power_user`，用 ST 默认 settings 模板补齐旧版最小配置，并在桌面端启动 / Android 启动 SillyTavern 前自动同步；像素酒馆登录自动应用主题同样修复。
->
-> 🎨 **v3.2.2 · UI 美化主题中心 + 默认像素酒馆主题（2026-12-22）**：桌面端侧边栏新增「UI 美化」、Android 手机端底部导航新增「美化」标签页。内置 **12 套酒馆 UI 美化包**（像素酒馆、星夜漫游、傍晚、可爱捏、情人节主题、爱莉希雅、白、线条小狗、蒸汽波 梦核、赛博朋克、闪亮冬季、雾霾蓝，共 18 个主题样式），附真实预览图，支持同包多款式选择。全新制作 **像素酒馆风格 UI 主题**（深色像素网格背景、金色描边、方形像素边框、金色 / 蓝色聊天气泡、酒馆金色按钮与输入框）并设为 **默认加载主题**；应用主题时写入 `default-user/themes/` 并同步 `settings.json` 当前主题（重启或刷新 SillyTavern 后生效），所有内置主题也会一并安装到酒馆主题列表。
->
-> 🔧 **v3.2.1 · 像素酒馆登录修复（2026-12-22）**：修复桌面端与 Android 手机端登录像素酒馆账号失败的问题（服务端把登录设备数上限提升到 128）；登录失败时按服务端返回明确提示（设备数量已达上限 / 登录过于频繁 / 用户名或密码错误），不再一律显示「账号或密码错误」；「酒馆账户」登录页提示更新：同一账号密码可登录「酒馆专属大模型网站」查看 token 消耗和模型定价（https://deepseektavern.com ，找回密钥 https://deepseektavern.com/reset）；启动器内置「酒馆助手（TavernHelper）」扩展，首次启动自动安装到 SillyTavern 用户扩展目录（默认安装，已安装则不覆盖）。
+[下载 Android APK](https://launch.deepseektavern.com/go/android_apk) · [Windows 与 macOS](https://launch.deepseektavern.com/download.html) · [镜像站](https://launch.glmcoding.site/download.html) · [发布说明与 SHA-256](https://github.com/leigegehaha01/sillytavernlauncher/releases/tag/v3.2.12)
 
-> 📱 **v3.2.0 · 手机端优化 + 应用内自动更新（2026-12-17）**：桌面端与 Android 同步升级 3.2.0。Android 手机端优化 UI：底部导航「集市」更名「角色卡集市」、集市筛选紧凑复选框；启动页新增 **「关闭 SillyTavern」按钮**（独立 `:tavern` 服务进程，关闭后主界面存活、再次启动重新初始化）；顶部 Logo 就绪后 **绿色涟漪 + 绿色「酒馆已启动」胶囊**；退出应用移至启动页底部并新增 **「检查应用更新」**；版本页新增 **在线拉取 SillyTavern 历史版本**（内置 1.19.1 + 在线 1.19.0 / 1.18.0 / 1.17.0，拉取后弹窗询问是否替换本地：是→关闭并切换 / 否→保留版本列表稍后切换，各版本可切换启动）。
->
-> 🔄 **应用内自动更新（桌面 + 手机）**：启动后检测官方 `update.json`（失败回退 GitHub），发现新版本 → 自动下载（流式进度）→ SHA256 校验 → Windows 静默 `/S` 安装并退出、macOS 自动替换 `.app` 并重启（失败打开 DMG）、Android 通过 `FileProvider` 拉起系统安装界面；支持手动重试、去官网手动下载、稍后提醒。
->
-> 🎄 **桌面端 v3.2.0**：新增应用内自动更新命令与弹窗（`AppUpdateModal`），设置页检查更新继续可用；重新打包 Windows x64 / ARM64、macOS arm64 / x64；保留 v3.0.0 / v3.1.1 全部能力。
->
-> 📱 **手机本机运行**：Android 安装 APK 即可在手机本机直接运行 SillyTavern 1.19.1，**无需 Termux、无需命令行、无需配置 Node.js / Git**；历史版本（v3.1.1 手机端增强版、v3.1.0 Beta、v3.0.0 稳定版简化版）可在 [手机历史版本下载页](https://launch.deepseektavern.com/mobile-history.html) 获取。
->
-> 💳 **角色卡下载 / 导入规则（桌面端 + Android v3.2.0）**：需先登录像素酒馆账号，并且像素酒馆账户余额 **大于 3 元** 才能下载或导入角色卡；余额不足时会弹窗提示前往像素酒馆充值，并明确说明 **角色卡本身不收费**，充值金额仅用于 SillyTavern 聊天时消耗模型 Token，不会因下载或导入角色卡额外扣费。
+本次保留「三羊开泰」新春开屏，修复 Android 启动或打开本地酒馆时的闪退、模型已连接但角色不回复，以及 Windows ARM64 读取角色图片时的异常退出。Mac 安装包现已包含与芯片架构匹配的 Node.js。
+
+<p align="center">
+  <img src="assets/screenshots/mobile-splash.png" alt="Android 新春开屏" width="230" />
+  <img src="assets/screenshots/mobile-home.png" alt="Android v3.2.12 本机启动页" width="230" />
+</p>
+
+**从旧版升级**
+
+1. 备份角色、预设和聊天。关闭正在运行的本机酒馆，选择对应架构的安装包。Android 直接覆盖安装 APK，保留原应用数据。
+2. 启动本地 SillyTavern，等待显示「酒馆已启动」。第一次解压可能需要几分钟。
+3. 在「API 配置」或「API 连接」中选择模型并应用到 SillyTavern。复制未发送的草稿，刷新已打开的酒馆页面，再向角色发送一条消息。
+4. 收到回复后刷新页面，检查记录。若仍然没有回复，请查看本地日志中的生成错误，检查模型权限、余额和最大输出限制。反馈时请隐去 API Key 和账号信息。
 
 ---
 
@@ -52,8 +42,8 @@
 - [下载安装](#-下载安装)
 - [核心特性一览](#-核心特性一览)
 - [界面预览](#-界面预览)
-- [手机版：免 Termux 手机本机运行 SillyTavern](#-手机版免-termux-手机本机运行-sillytavern)
-- [酒馆专属大模型与酒馆中文 Wiki](#-酒馆专属大模型与酒馆中文-wiki)
+- [手机版使用说明](#10-手机版免-termux-手机本机运行-sillytavern)
+- [酒馆专属大模型与酒馆中文 Wiki](#95-酒馆专属大模型与酒馆中文-wiki)
 - [功能详解](#-功能详解)
   - [1. 一键启动与内置 SillyTavern](#1-一键启动与内置-sillytavern)
   - [2. 像素酒馆深度集成](#2-像素酒馆深度集成)
@@ -65,7 +55,7 @@
   - [8. 我的角色卡 / 世界书 / 预设 / 扩展](#8-我的角色卡--世界书--预设--扩展)
   - [9. 角色卡制作 Build 与 Wiki](#9-角色卡制作-build-与-wiki)
   - [10. 手机版：免 Termux 手机本机运行 SillyTavern](#10-手机版免-termux-手机本机运行-sillytavern)
-  - [11. 圣诞特别版与主题美化](#11-圣诞特别版与主题美化)
+  - [11. 新春开屏与主题美化](#11-新春开屏与主题美化)
   - [12. 桌面端工具与安全](#12-桌面端工具与安全)
 - [技术栈与项目结构](#-技术栈与项目结构)
 - [从源码构建](#-从源码构建)
@@ -76,20 +66,21 @@
 
 ## 📥 下载安装
 
-> 所有版本均发布在 [GitHub Releases](https://github.com/leigegehaha01/sillytavernlauncher/releases/latest)；官网 [下载页](https://launch.deepseektavern.com/download.html) 与 [手机历史版本](https://launch.deepseektavern.com/mobile-history.html) 提供各平台安装包与历史版本下载。所有安装包统一发布在 GitHub Releases（见下方文件列表）。
+> Android、Windows、macOS 当前版本为 **3.2.12**。iOS 仍提供 v3.0.0 自签包。[历史版本](https://github.com/leigegehaha01/sillytavernlauncher/releases) · [手机历史版本](https://launch.deepseektavern.com/mobile-history.html)
 
 | 平台 | 架构 | 文件 | 说明 |
 |---|---|---|---|
-| **Windows** | x64 | `Tavern-Deepseek-3.2.1-windows-x64-setup.exe` | Windows 10/11 常规电脑首选 |
-| **Windows** | ARM64 | `Tavern-Deepseek-3.2.1-windows-arm64-setup.exe` | 骁龙本等 ARM64 Windows |
-| **macOS** | Apple Silicon | `Tavern-Deepseek-3.2.1-macos-arm64.dmg` | M 系列芯片 |
-| **macOS** | Intel | `Tavern-Deepseek-3.2.1-macos-x64.dmg` | Intel Mac |
-| **Android** | arm64-v8a | `Tavern-Deepseek-3.2.1-android-arm64.apk` | v3.2.0 最新版；另有 `.aab` 供 Google Play；旧版见 [手机历史版本](https://launch.deepseektavern.com/mobile-history.html)（含 v3.1.1、v3.1.0 Beta、v3.0.0 稳定版简化版） |
-| **iOS** | arm64 | `Tavern-Deepseek-3.0.0-ios-unsigned.ipa` | 约 150 MB，已编译 ad-hoc 签名未签名 IPA，需自签 / 开发者证书，详见 [mobile/README.md](mobile/README.md) |
+| **Windows** | x64 | [Tavern-Deepseek-3.2.12-windows-x64-setup.exe](https://launch.deepseektavern.com/go/windows_x64) | 常规 Windows 10 / 11 电脑 |
+| **Windows** | ARM64 | [Tavern-Deepseek-3.2.12-windows-arm64-setup.exe](https://launch.deepseektavern.com/go/windows_arm64) | 骁龙等 ARM64 设备 |
+| **macOS** | Apple Silicon | [Tavern-Deepseek-3.2.12-macos-arm64.dmg](https://launch.deepseektavern.com/go/macos_arm64) | M 系列芯片 |
+| **macOS** | Intel | [Tavern-Deepseek-3.2.12-macos-x64.dmg](https://launch.deepseektavern.com/go/macos_x64) | Intel Mac |
+| **Android** | arm64-v8a | [Tavern-Deepseek-3.2.12-android-arm64.apk](https://launch.deepseektavern.com/go/android_apk) | 手机直接安装 |
+| **Android** | arm64-v8a | [Tavern-Deepseek-3.2.12-android-arm64.aab](https://launch.deepseektavern.com/go/android_aab) | 应用商店分发用 |
+| **iOS** | arm64 | [Tavern-Deepseek-3.0.0-ios-unsigned.ipa](https://launch.deepseektavern.com/go/ios_ipa) | v3.0.0，需自行签名 |
 
-- Windows 安装包内置 WebView2 引导，安装后自动包含内置 SillyTavern 1.19.1 与全部预设/资源。
-- macOS 首次打开如提示“已损坏”，可执行 `xattr -rd com.apple.quarantine "/Applications/Tavern Deepseek.app"` 或运行 `scripts/fix-macos.sh`。
-- 移动端说明：[mobile/README.md](mobile/README.md)。
+- Windows 安装程序包含 WebView2 引导，未使用 Authenticode 签名。
+- macOS 请打开 DMG，将应用拖入「应用程序」。应用使用本地签名，未经 Apple 公证。请先核对下载来源与发布页上的 SHA-256。
+- [移动端构建与安装说明](mobile/README.md) · [官网更新记录](https://launch.deepseektavern.com/changelog.html)
 
 ---
 
@@ -105,8 +96,8 @@
 | 🧩 **常用插件** | 内置 11 个高人气 SillyTavern 扩展，一键下载安装（用户扩展 / 全局扩展）；「酒馆助手」随启动器内置并默认安装 |
 | 🕰️ **版本管理** | 内置版本 + GitHub 在线拉取 / 本地版本；切换版本后配置、角色卡、API 自动落到选中版本 |
 | 🧠 **预设上限统一** | 内置 ST 所有预设统一上下文 1M（1,000,000）、最大回复 2w（20,000），开启解锁上下文 |
-| 📱 **Android / iOS** | Android v3.2.0 手机本机运行 SillyTavern（一键关闭 SillyTavern、绿色涟漪与「酒馆已启动」、在线拉取历史版本 1.19.0 / 1.18.0 / 1.17.0、应用内自动更新，以及角色卡集市、账号直连模型、多 API、我的资源、插件管理、多版本管理、开屏动画与活动通知）；iOS v3.0.0；同时推荐在线像素酒馆一键直达 |
-| 🎄 **圣诞特别版** | 像素风雪夜开屏动画、全屏飘雪、圣诞帽 / 彩灯 / 圣诞横幅 |
+| 📱 **Android / iOS** | Android v3.2.12 可在手机本机运行 SillyTavern，支持应用内与外部浏览器打开、版本管理和应用内更新。iOS 下载为 v3.0.0 |
+| 🏮 **新春开屏** | 桌面和 Android 共用「三羊开泰」主题，支持跳过 |
 
 ---
 
@@ -126,7 +117,7 @@
 
 ### 1. 一键启动与内置 SillyTavern
 
-- 内置 **SillyTavern 1.19.1** 完整源码与 `node_modules`（无需联网安装依赖），内置 **Node.js 22.12.0** 运行时，Windows / macOS 解压即用。
+- 内置 **SillyTavern 1.19.1** 完整源码与 `node_modules`（无需联网安装依赖），内置 **Node.js 22.24.0** 运行时，Windows / macOS 解压即用。
 - 首页一键启动 / 停止 SillyTavern，自动检测端口占用、仅清理自身 `server.js` 进程，避免误杀。
 - 自动写入默认配置（`dataRoot`、`configPath`），支持 **全局数据模式** 与 **当前版本独立数据模式**。
 - 默认自动连接 API（`power_user.auto_connect = true`），打开 SillyTavern 不会再出现「未连接到 API！」。
@@ -232,14 +223,14 @@
 ### 10. 手机版：免 Termux 手机本机运行 SillyTavern
 
 - **不需要 Termux**：Node.js 运行时 + SillyTavern 1.19.1 + 全部依赖已打包进 App，安装后点一下即可在手机本机启动，无需命令行、无需手动配置 Node / Git。
-- **Android v3.2.0**：原生 Java + WebView + JNI 嵌入 **nodejs-mobile 18.20.4**；内置 SillyTavern 1.19.1 资源；SillyTavern 服务运行在独立 `:tavern` 进程；前台服务保持运行；支持本地数据 / 插件 / 自备 API；**优先应用内打开**本地 `127.0.0.1:11451`，浏览器打开会提示配置可能不生效。
-- **Android v3.2.0 新功能**：🃏 底部导航「角色卡集市」更名、集市「已导入 / NSFW」紧凑自定义复选框；■ 启动页运行/启动中显示「关闭 SillyTavern」按钮（可停止/取消，关闭后独立服务进程退出、主界面存活，再次启动新建进程重新初始化并正常就绪）；🟢 顶部 Logo 就绪后绿色涟漪动画 + 绿色「酒馆已启动」胶囊提示；↩️ 退出应用按钮移至启动页底部并增加「↻ 检查应用更新」；🌐 版本页「在线拉取 SillyTavern 版本」卡片：内置 1.19.1 + 在线 1.19.0 / 1.18.0 / 1.17.0（手机适配完整包，约 130MB），显示下载进度与解压状态、下载后 SHA256 校验，完成后弹窗询问是否替换本地（是→如正在运行先关闭再切换；否→保留版本列表可稍后切换），各版本可切换启动；🔄 应用内自动更新（启动后约 4.2s 自动检查 `update.json`，主站失败回退 GitHub，发现新版本自动下载 → SHA256 校验 → 通过 `content://` FileProvider 拉起系统安装界面；可手动重试 / 去官网手动下载 / 稍后；启动页底部可手动检查）。
-- **Android v3.1.1 功能（继续保留）**：🎄 手机适配圣诞开屏动画（桌面同款，含像素酒馆双 12 限时充值活动 200/8.5 折、500/8 折、1000+/7.5 折）· 📢 顶部滚动双 12 活动通知 · 🃏 角色卡集市（与桌面端同一集市：原创/公开角色卡、搜索/排序/筛选、详情/全部介绍、下载 PNG+JSON、一键导入角色卡+世界书+正则+预设）· 🔍 集市「已导入」筛选（查看 / 取消导入）· 📚 我的资源（已导入角色卡、世界书、正则、预设；取消导入角色卡时询问是否同时取消关联世界书/正则/预设：「是」一并清理，「否」仅取消角色卡）· 🔑 像素酒馆账号直连模型（登录后直接选模型自动写入 ST，默认推荐 OOC）+ 多 API 供应商（OpenAI / Responses / Anthropic / Gemini）· 🧩 插件管理（桌面端同款 10 个常用插件一键下载部署到手机本地 SillyTavern，支持用户扩展/全局扩展与移除）· 📦 SillyTavern 多版本管理（导入本地完整 ZIP、切换使用版本、删除版本，内置 1.19.1 保留）。
+- **Android v3.2.12** 在独立的 `:tavern` 前台服务中运行 nodejs-mobile 18.20.4。服务就绪后，可在应用内打开，也可在同一手机的浏览器访问 `http://127.0.0.1:11451`。切换 API 后请刷新已打开的页面。
+- 启动中可以取消，运行中可在首页关闭并重新启动。系统回收网页进程后，请重新打开酒馆。短暂超时时启动器会再次检查服务状态。
+- 支持角色卡集市、资源管理、用户扩展、多 API 供应商、主题和本地版本切换。
 - **手机历史版本**：[`mobile-history.html`](https://launch.deepseektavern.com/mobile-history.html) 提供 **v3.1.1 手机端增强版**、v3.1.0 Beta 存档与 **v3.0.0 稳定版简化版 APK**（仅基础本机启动 / 单 API 快速配置 / 在线像素酒馆）；
 - **在线像素酒馆**：首页一键进入 [xstavern.com](https://xstavern.com/)（在线像素酒馆）或外部浏览器打开，功能与桌面端一致。
-- **iOS**：Swift + WKWebView + NodeMobile.xcframework，同一套本地 ST 运行逻辑；当前提供 v3.0.0 未签名 IPA（需自签，详见 [mobile/README.md](mobile/README.md)）；Android 3.1.1 / 3.2.0 手机端新功能将后续适配 iOS。
+- **iOS** 提供 [v3.0.0 自签 IPA](mobile/README.md)，本机模式请在应用内打开。
 
-#### Android v3.2.0 手机端详细说明
+#### Android 启动与更新
 
 **1. 手机端 UI 优化**
 - 底部导航「集市」更名为「角色卡集市」；集市「已导入」「NSFW」筛选改为紧凑自定义复选框（小方形勾选样式，不再出现系统默认高白条）。
@@ -262,11 +253,11 @@
 **4. 保留余额 > 3 元规则**
 - 角色卡下载 / 导入校验保持不变：需登录像素酒馆账号且账户余额大于 3 元；角色卡本身不收费，充值金额仅用于 Token 消耗。
 
-#### Android v3.1.1 手机端详细说明（继续保留）
+#### Android 界面与资源管理
 
 **1. 开屏动画与活动通知**
-- 启动 App 即播放与桌面端同款的像素风雪夜圣诞开屏动画，针对竖屏手机重新适配；展示「酒馆启动器 × 联合像素酒馆」品牌、飘雪、圣诞礼物盒，并突出像素酒馆双 12 限时充值活动（充值 200 享 8.5 折、500 享 8 折、1000 及以上享 7.5 折，12 月结束后恢复原价）。
-- 应用最上方新增循环滚动的双十二充值活动通知条，点击可直达像素酒馆。
+- 「三羊开泰」新春开屏已适配手机竖屏，点击右上角「跳过」可直接进入首页。
+- 顶部通知栏显示活动日期，详情以像素酒馆页面为准。
 
 **2. 角色卡集市与「已导入」筛选**
 - 「集市」页与桌面端同一数据源：原创角色卡 / 公开角色卡切换，搜索、排序、分类 / 系列 / 标签筛选与 NSFW 开关；详情页展示完整介绍、下载量、评分、世界书 / 正则 / 预设数量。
@@ -292,20 +283,19 @@
 - 「版本」页支持导入本地完整 SillyTavern ZIP（需包含 `node_modules` 与 `manifest`/`server.js` 等完整目录）作为新版本、在多个版本间切换「使用此版本」、删除不再需要的版本；内置 1.19.1 不可删除，可随时切回。
 
 **7. 角色卡下载 / 导入的余额校验（桌面端 + Android）**
-- 桌面端与 Android v3.2.0 都会在下载 / 导入角色卡前，用当前像素酒馆登录会话向服务器校验最新余额：**必须已登录像素酒馆账号，且账户余额大于 3 元**。
+- 桌面端与 Android 都会在下载 / 导入角色卡前，用当前像素酒馆登录会话向服务器校验最新余额：**必须已登录像素酒馆账号，且账户余额大于 3 元**。
 - 余额不足时弹出「余额不足」提示，写明当前余额与「需大于 3 元」，并提供「前往像素酒馆充值」与「我已完成充值，重新检查」按钮；提示中明确说明：**角色卡本身不收费**，充值的金额仅用于 SillyTavern 聊天时消耗模型 Token，不会因下载或导入角色卡而额外扣费。
 - 若服务器返回余额不足错误（`required_balance_usd` / `balance_usd`），客户端同样会解析并弹出该提示；请同时确保服务端对集市下载接口执行余额校验。
 - 登录失效时会提示先重新登录像素酒馆账号；下载 / 导入前也会检查 SillyTavern 是否已初始化（请先启动一次本地 SillyTavern）。
 
 **8. 手机历史版本下载页**
-- 桌面官网与镜像站均提供 `mobile-history.html`：可下载 v3.1.1 手机端增强版、v3.1.0 Beta 存档、v3.0.0 稳定版简化版 APK（仅基础本机启动 / 单 API 快速配置 / 在线像素酒馆）与 iOS v3.0.0 未签名 IPA；最新 Android 下载链接统一指向 v3.2.0。
+- 桌面官网与镜像站均提供 `mobile-history.html`：可下载 v3.1.1 手机端增强版、v3.1.0 Beta 存档、v3.0.0 稳定版简化版 APK（仅基础本机启动 / 单 API 快速配置 / 在线像素酒馆）与 iOS v3.0.0 未签名 IPA；最新 Android 下载链接统一指向 v3.2.12。
 - 移动端推荐在线像素酒馆：点击「进入像素酒馆（在线）」直接打开新页面使用，功能与桌面一致。
 
-### 11. 圣诞特别版与主题美化
+### 11. 新春开屏与主题美化
 
-- **开屏动画**：像素风雪夜 / 圣诞树 / 飘雪 / 礼物盒打开动画，文案「酒馆启动器 · 联合像素酒馆 · 专属折扣 双 12 限时充值活动」。
-- 只在启动器打开时播放一次；支持点击跳过。
-- 全屏飘雪 Canvas 装饰、标题栏圣诞帽与「圣诞特别版」徽章、彩灯挂饰、侧边栏灯串、顶部圣诞横幅。
+- 打开启动器时显示「三羊开泰」新春主题。活动时间为 2027 年 1 月 1 日至 2 月 20 日。
+- 点击「跳过」进入首页。需要调整酒馆界面时，可在「UI 美化」中预览主题并应用，刷新酒馆查看效果。
 - 侧边栏「在线酒馆-像素酒馆」带「强烈推荐」斜飘带。
 
 ### 12. 桌面端工具与安全
@@ -337,34 +327,29 @@
 
 ### 桌面端（macOS / Windows / Linux）
 
+从项目根目录执行。请先备好含依赖的 SillyTavern 1.19.1 发行资源及角色卡、预设、内置扩展、主题等目录。完整资源和运行时未随源码提交，路径见 `src-tauri/tauri.conf.json` 的 `bundle.resources`。Chat 补丁只应用到用于打包的副本。
+
 ```bash
-# 前端依赖
 npm install
-# 开发模式
-npx tauri dev
-# 构建安装包（需要 Rust 工具链）
+# Apple Silicon 示例，其他目标使用 darwin-x64、win-x64、win-arm64 或 linux-x64
+python3 scripts/prepare-runtime.py darwin-arm64
+node scripts/prepare-chat.mjs
+npm run typecheck
+node --test scripts/tests/*.test.mjs
 npx tauri build
 ```
 
-Windows 交叉编译（macOS 上使用 cargo-xwin）：
+每个构建目录仅放一个目标架构的 Node.js。切换架构前将旧的 `src-tauri/resources/node` 移出资源目录并备份。准备脚本会校验官方压缩包摘要，遇到已有运行时会停止。开发模式使用 `npx tauri dev`。
+
+macOS 交叉编译 Windows 需要 cargo-xwin 和 LLVM/lld。下面以准备好 `win-arm64` 的独立目录为例。构建 x64 时，准备 `win-x64` 并将目标改为 `x86_64-pc-windows-msvc`。
 
 ```bash
-npm run build
-npx tauri build --target x86_64-pc-windows-msvc --runner cargo-xwin --config src-tauri/tauri.windows.conf.json
 npx tauri build --target aarch64-pc-windows-msvc --runner cargo-xwin --config src-tauri/tauri.windows.conf.json
 ```
 
-> 说明：Windows 交叉编译需准备 `resources/node` 对应架构的 Node、`src-tauri/tauri.windows.conf.json`，以及 cargo-xwin + LLVM/lld；`scripts/build-windows-clang.mjs` 为 ARM64 C 编译器包装。
-
 ### Android
 
-```bash
-cd mobile/android
-./gradlew assembleRelease   # APK
-./gradlew bundleRelease     # AAB
-```
-
-需要 Android SDK（platform 36、build-tools 36）、NDK `27.0.12077973`、CMake `3.22.1`、JDK 17+。首次构建前确认 `app/src/main/assets/sillytavern.zip` 与 `app/src/main/jniLibs/arm64-v8a/{libnode.so,libc++_shared.so}` 已就位（详见 `mobile/README.md`）。
+使用 JDK 17、Android SDK 36、NDK `28.2.13676358` 和 CMake `3.22.1`。请先准备 arm64-v8a 运行时及适配好的 SillyTavern 资源，再同步手机版页面、预编译和校验安装包。详见 [Android 构建步骤](mobile/README.md#android-构建)。
 
 ### iOS
 
@@ -374,13 +359,39 @@ cd mobile/ios
 open TavernMobile.xcodeproj
 ```
 
-需要 macOS + Xcode + Apple 开发者签名；`NodeMobile.xcframework`、SillyTavern 资源与共享 `www` 已由脚本同步。
+需要 macOS、Xcode 和开发者签名。构建前请准备 `NodeMobile.xcframework`、SillyTavern 资源和共享 `www`，详见 [iOS 构建说明](mobile/README.md#ios-构建)。
 
 ---
 
 ## 📜 更新历史
 
-### v3.2.1 — 2026-12-22 · 像素酒馆登录修复（当前版本）
+### v3.2.12 — 2026-12-31 · 启动稳定性与角色回复修复
+
+- 修复 Android 服务启动、网页进程被回收后的恢复及重启状态。运行库已在 4 KB 和 16 KB 内存页的 Android 16 模拟器上验证。
+- 应用模型时同步主聊天接口、模型和密钥。修复旧页面自动保存覆盖新配置，保留其他密钥和历史记录。
+- Windows ARM64 修复读取角色图后服务异常退出。Windows 和 macOS 分别内置对应平台与架构的 Node.js 22.24.0。
+- 桌面端修复自备 API 配置状态、用户扩展位置与独立正则导入。保留 v3.2.11 新春开屏。
+- [发布说明与六份文件的 SHA-256](https://github.com/leigegehaha01/sillytavernlauncher/releases/tag/v3.2.12)
+
+### v3.2.11 — 2026-12-31 · 手机首屏调整
+
+调整新春开屏的手机布局，修复界面挤压和装饰遮挡，减少首屏资源占用。
+
+🧩 **v3.2.8 · 修复内置预设导入（2026-12-30）**
+
+💳 **v3.2.7 · 修复内嵌支付渠道（2026-12-25）**
+
+💳 **v3.2.6 · 新增内嵌支付渠道（2026-12-25）**
+
+🧩 **v3.2.5 · 语音插件支持用户自由配置 ASR 模型（2026-12-23）**：两个语音插件都支持独立使用，不再强制依赖酒馆专属大模型 / 像素酒馆默认模型。语音输入在设置中选择「自定义 OpenAI 兼容 ASR」填写自己的 Base URL、API Key 与模型名即可使用自己的 ASR 模型（也支持酒馆本地 Whisper / 浏览器识别）；语音通话在 ⚙ 语音设置中同样可切换自定义 OpenAI 兼容 ASR（Base URL / API Key / 模型名）或酒馆本地 Whisper，并支持自定义 TTS（Breeze）模型名。同步更新两个 MIT 开源插件仓库与官网语音插件专题页（https://launch.deepseektavern.com/plugins.html）。
+
+🎙️ **v3.2.4 · 语音输入 + 微信通话式语音对话插件（2026-12-22）**：启动器桌面端与 Android 内置两个新语音插件并默认安装。**语音输入**：按住麦克风说话，默认调用酒馆专属大模型 `tavern-asr` 转成文字填入输入框，方便聊天与文字创作；**语音通话**：微信电话式全屏界面，点击「语音通话」接通后按住说话、松开发送，角色通过 `tavern-tts-breeze` 实时 WebSocket 语音边生成边回答，支持随时打断、实时字幕、通话计时与可拖动放大的字幕文本框。同步补齐酒馆服务端 ASR / Breeze 会话代理、HuggingFace 镜像、Android 麦克风权限与移动端适配；桌面端与 Android 同步更新。
+
+🛠️ **v3.2.3 · 修复 UI 美化主题不生效（2026-12-22）**：修复桌面端与 Android 应用 UI 美化主题后 SillyTavern 界面不变的问题。ST 1.19 页面加载时只读取 `settings.json → power_user` 中的色值、`custom_css` 等主题字段，不会按主题名反查主题文件；现在应用主题时会把主题 JSON 全量字段合并进 `power_user`，用 ST 默认 settings 模板补齐旧版最小配置，并在桌面端启动 / Android 启动 SillyTavern 前自动同步；像素酒馆登录自动应用主题同样修复。
+
+🎨 **v3.2.2 · UI 美化主题中心 + 默认像素酒馆主题（2026-12-22）**：桌面端侧边栏新增「UI 美化」、Android 手机端底部导航新增「美化」标签页。内置 **12 套酒馆 UI 美化包**（像素酒馆、星夜漫游、傍晚、可爱捏、情人节主题、爱莉希雅、白、线条小狗、蒸汽波 梦核、赛博朋克、闪亮冬季、雾霾蓝，共 18 个主题样式），附真实预览图，支持同包多款式选择。全新制作 **像素酒馆风格 UI 主题**（深色像素网格背景、金色描边、方形像素边框、金色 / 蓝色聊天气泡、酒馆金色按钮与输入框）并设为 **默认加载主题**；应用主题时写入 `default-user/themes/` 并同步 `settings.json` 当前主题（重启或刷新 SillyTavern 后生效），所有内置主题也会一并安装到酒馆主题列表。
+
+### v3.2.1 — 2026-12-22 · 像素酒馆登录修复
 - 🔑 修复像素酒馆账号登录失败：像素酒馆服务端调整登录设备数量上限（32 → 128），此前达到上限时登录返回 `device_limit`。
 - 📢 登录失败提示更明确：按服务端返回显示「登录设备数量已达上限，请退出不再使用的设备后重试」「登录请求过于频繁」「用户名或密码错误，或账号已被禁用」等提示。
 - 💡 「酒馆账户」登录页说明更新：你可以用相同的账号密码登录「酒馆专属大模型网站」，查看 token 消耗和模型定价；网站的模型 API 还能接入其他应用，比如 Tavo、SillyTavern、Cherry Studio 等。网址：https://deepseektavern.com 找回密钥：https://deepseektavern.com/reset

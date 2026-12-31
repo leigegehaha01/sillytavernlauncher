@@ -1,14 +1,11 @@
 package com.tavern.launcher.mobile;
 
 import android.Manifest;
-import android.app.Activity;
 import android.content.pm.PackageManager;
 import android.content.ClipData;
 import android.content.Intent;
 import android.graphics.Color;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
 import android.view.ViewGroup;
 import android.net.Uri;
 import android.webkit.ValueCallback;
@@ -20,16 +17,16 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.webkit.RenderProcessGoneDetail;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.view.Gravity;
 
-public class WebActivity extends Activity {
+public class WebActivity extends RecoverableWebActivity {
     private static final int FILE_CHOOSER_REQ = 1001;
     private static final int REQ_MIC = 1002;
-    private WebView webView;
     private ValueCallback<Uri[]> fileChooserCallback;
     private PermissionRequest pendingMicRequest;
     private String targetUrl;
@@ -49,11 +46,11 @@ public class WebActivity extends Activity {
 
         targetUrl = url;
 
-        FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Color.parseColor("#120c08"));
-        // Android 15+ edge-to-edge: pad content below status bar / above navigation bar
-        MainActivity.applySystemBarInsets(root);
+        showPage();
+    }
 
+    @Override
+    protected void createPage() {
         webView = new WebView(this);
         webView.setBackgroundColor(Color.parseColor("#120c08"));
         WebSettings s = webView.getSettings();
@@ -66,7 +63,7 @@ public class WebActivity extends Activity {
         s.setJavaScriptCanOpenWindowsAutomatically(true);
         s.setSupportMultipleWindows(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
-        s.setUserAgentString(s.getUserAgentString() + " TavernLauncherMobile/3.2.8");
+        s.setUserAgentString(s.getUserAgentString() + " TavernLauncherMobile/" + BuildConfig.VERSION_NAME);
 
         webView.setWebChromeClient(new WebChromeClient() {
             @Override
@@ -120,6 +117,11 @@ public class WebActivity extends Activity {
         });
         webView.setWebViewClient(new WebViewClient() {
             @Override
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                return rendererGone(view, detail.didCrash());
+            }
+
+            @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
                 String scheme = uri.getScheme();
@@ -134,7 +136,7 @@ public class WebActivity extends Activity {
 
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-                if (request != null && request.isForMainFrame()) {
+                if (view == webView && request != null && request.isForMainFrame()) {
                     CharSequence desc = error != null ? error.getDescription() : null;
                     showError("无法连接 SillyTavern：" + (desc != null ? desc : "网络错误"));
                 }
@@ -142,15 +144,14 @@ public class WebActivity extends Activity {
 
             @Override
             public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse response) {
-                if (request != null && request.isForMainFrame()) {
+                if (view == webView && request != null && request.isForMainFrame()) {
                     int code = response != null ? response.getStatusCode() : 0;
                     showError("SillyTavern 返回 HTTP " + code + "（服务异常）");
                 }
             }
         });
         root.addView(webView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        setContentView(root);
-        webView.loadUrl(url);
+        webView.loadUrl(targetUrl);
     }
 
     /** 打开失败时给出可读提示与「重试」入口，避免只看到一个裸的 Internal server error */
@@ -179,12 +180,11 @@ public class WebActivity extends Activity {
         retry.setText("重试");
         retry.setOnClickListener(v -> {
             hideError();
-            if (targetUrl != null) webView.loadUrl(targetUrl);
+            if (targetUrl != null && webView != null) webView.loadUrl(targetUrl);
         });
         box.addView(retry);
 
         errorOverlay = box;
-        ViewGroup root = (ViewGroup) webView.getParent();
         if (root != null) {
             root.addView(box, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -193,7 +193,6 @@ public class WebActivity extends Activity {
 
     private void hideError() {
         if (errorOverlay == null) return;
-        ViewGroup root = (ViewGroup) webView.getParent();
         if (root != null) root.removeView(errorOverlay);
         errorOverlay = null;
     }
@@ -245,12 +244,9 @@ public class WebActivity extends Activity {
     }
 
     @Override
-    protected void onDestroy() {
-        if (webView != null) {
-            webView.stopLoading();
-            webView.destroy();
-            webView = null;
-        }
-        super.onDestroy();
+    protected void clearPageCallbacks() {
+        pendingMicRequest = null;
+        fileChooserCallback = null;
+        hideError();
     }
 }

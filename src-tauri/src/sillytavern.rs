@@ -4,7 +4,6 @@ use std::path::{Path, PathBuf};
 
 use futures_util::StreamExt;
 use tauri::{AppHandle, Emitter};
-use tauri::Manager;
 use tokio::io::AsyncBufReadExt;
 use tokio::io::BufReader;
 
@@ -27,103 +26,85 @@ use crate::utils::get_config_path;
 
 // ─── 内置酒馆路径 ─────────────────────────────────────────────────────────
 
-/// 获取内置酒馆的路径
-/// - 生产模式：app.path().resource_dir()/sillytavern
-/// - 开发模式：项目根目录/src-tauri/resources/sillytavern-1.19.1
+/// NSIS 覆盖安装可能留下旧资源，优先使用本次打包的版本。
+fn find_bundled_tavern(root: &Path) -> Option<PathBuf> {
+    let valid = |d: &Path| d.join("server.js").is_file() && d.join("package.json").is_file();
+    let current = root.join("sillytavern-1.19.1");
+    if valid(&current) {
+        return Some(current);
+    }
+    fs::read_dir(root).ok()?.flatten().map(|e| e.path())
+        .find(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("sillytavern-")) && valid(p))
+        .or_else(|| {
+            let legacy = root.join("sillytavern");
+            valid(&legacy).then_some(legacy)
+        })
+}
+
 #[tauri::command]
 pub fn get_bundled_tavern_path(app: AppHandle) -> Result<String, String> {
-    #[cfg(dev)]
+    crate::resource_root(&app)
+        .and_then(|root| find_bundled_tavern(&root))
+        .map(|p| dunce::simplified(&p).to_string_lossy().into_owned())
+        .ok_or_else(|| "未找到内置酒馆".to_string())
+}
+
+fn is_bundled_path(path: &str, bundled_path: &str) -> bool {
+    let normalize = |s: &str| s.replace('\\', "/").trim_end_matches('/').to_ascii_lowercase();
+    let path = normalize(path);
+    let Some((parent, name)) = path.rsplit_once('/') else { return false };
+    let versioned = name.strip_prefix("sillytavern-").is_some_and(|v| {
+        !v.is_empty() && v.split('.').all(|n| n.parse::<u32>().is_ok())
+    });
+    if name != "sillytavern" && !versioned {
+        return false;
+    }
+    normalize(bundled_path).rsplit_once('/').is_some_and(|(root, _)| parent == root)
+        || parent.ends_with(".app/contents/resources")
+        || parent.ends_with("/src-tauri/resources")
+        || parent.ends_with("/tavern deepseek")
+}
+
+pub(crate) fn configure_bundled_tavern(app: &AppHandle) -> Result<(), String> {
+    let Ok(bundled_path) = get_bundled_tavern_path(app.clone()) else { return Ok(()) };
+    let mut config = read_app_config_from_disk(app);
+    let current = &config.sillytavern.version;
+    let fresh = current.path.is_empty() && current.version.is_empty();
+    // 外部安装（含暂时离线的磁盘）和按版本管理的在线安装不能被内置版本覆盖。
+    if !fresh && !is_bundled_path(&current.path, &bundled_path) {
+        return Ok(());
+    }
+    if config.data_mode == "local" && !fresh && current.path != bundled_path
+        && Path::new(&current.path).join("server.js").is_file()
+        && Path::new(&current.path).join("data/default-user").is_dir()
     {
-        let mut dev_path = std::env::current_dir()
-            .unwrap_or_else(|_| PathBuf::from("."));
-        // 可能以 src-tauri 结尾（cargo run from src-tauri）
-        if !dev_path.ends_with("src-tauri") {
-            dev_path.push("src-tauri");
-        }
-        let resources = dev_path.join("resources");
-        // 找到 sillytavern-* 目录
-        if let Ok(entries) = std::fs::read_dir(&resources) {
-            for entry in entries.flatten() {
-                let name = entry.file_name();
-                let name_str = name.to_string_lossy();
-                if name_str.starts_with("sillytavern-") {
-                    return Ok(entry.path().to_string_lossy().to_string());
-                }
-            }
-        }
+        return Ok(());
     }
-    
-    // 生产模式：从 Tauri resource_dir 读取
-    let resource_dir = app
-        .path()
-        .resource_dir()
-        .map_err(|e| format!("无法获取资源目录: {}", e))?;
-    
-    // 优先查找 sillytavern-<version> 目录（如 sillytavern-1.19.1）
-    if let Ok(entries) = std::fs::read_dir(&resource_dir) {
-        for entry in entries.flatten() {
-            let name = entry.file_name();
-            let name_str = name.to_string_lossy();
-            if name_str.starts_with("sillytavern-") {
-                let ep = entry.path();
-                let p = dunce::simplified(&ep);
-                return Ok(p.to_string_lossy().to_string());
-            }
-        }
+    let dir = Path::new(&bundled_path);
+    let package = fs::read_to_string(dir.join("package.json")).map_err(|e| e.to_string())?;
+    let package: serde_json::Value = serde_json::from_str(&package).map_err(|e| e.to_string())?;
+    let version = package["version"].as_str().ok_or("内置酒馆缺少版本号")?;
+    let has_node_modules = dir.join("node_modules/express").is_dir();
+    if current.path == bundled_path && current.version == version
+        && current.has_node_modules == has_node_modules && config.initial_setup_completed
+    {
+        return Ok(());
     }
-    
-    // 回退：查找 sillytavern 目录
-    let bundled = resource_dir.join("sillytavern");
-    if bundled.exists() {
-        return Ok(dunce::simplified(&bundled).to_string_lossy().to_string());
-    }
-    
-    Err("未找到内置酒馆".to_string())
+    config.sillytavern.version = crate::types::LocalTavernItem {
+        version: version.into(), path: bundled_path, has_node_modules,
+    };
+    config.initial_setup_completed = true;
+    config.setup_checkpoint.get_or_insert_with(|| "DONE".into());
+    write_app_config_to_disk(app, &config)?;
+    tracing::info!("内置酒馆 v{}, has_node_modules: {}", version, has_node_modules);
+    Ok(())
 }
 
 // ─── Git config 全局 URL 重写 ────────────────────────────────────────────────
 
-/// 获取当前将要使用的 Node.js 版本号（major, minor, patch）
-/// 返回 None 表示找不到 node 或解析失败
-fn get_actual_node_version(node_path: &std::path::Path) -> Option<(u32, u32, u32)> {
-    let mut cmd = std::process::Command::new(node_path);
-    cmd.arg("-v").stdin(std::process::Stdio::null());
-    #[cfg(target_os = "windows")]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x08000000);
-    }
-    let output = cmd.output().ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    let ver = String::from_utf8_lossy(&output.stdout);
-    let ver = ver.trim().trim_start_matches('v');
-    let parts: Vec<u32> = ver
-        .split('.')
-        .take(3)
-        .filter_map(|s| s.split('-').next()?.parse().ok())
-        .collect();
-    if parts.len() >= 3 {
-        Some((parts[0], parts[1], parts[2]))
-    } else if parts.len() == 2 {
-        Some((parts[0], parts[1], 0))
-    } else if parts.len() == 1 {
-        Some((parts[0], 0, 0))
-    } else {
-        None
-    }
-}
-
-/// --import 拦截器要求 Node.js >= 18.19.0
-fn node_supports_import(node_path: &std::path::Path) -> bool {
-    match get_actual_node_version(node_path) {
-        Some((major, minor, _patch)) => {
-            // >= 18.19.0：minor >= 19 即满足（18.19.x 及以上所有小版本均可）
-            major > 18 || (major == 18 && minor >= 19)
-        }
-        None => false,
-    }
+fn node_supports_import(version: &str) -> bool {
+    let (major, minor) = crate::node::major_minor(version);
+    (major == 18 && minor >= 19) || (major == 20 && minor >= 6) || major >= 21
 }
 
 /// 设置全局 git config URL 重写（加速用）
@@ -1266,33 +1247,10 @@ pub async fn get_tavern_version(app: AppHandle) -> Result<crate::types::LocalTav
         } else {
             PathBuf::from(&ver_item.path)
         };
-        // 首次启动竞态兜底：配置还没写入时，直接识别内置酒馆版本
-        if ver_item.version.is_empty() || !ver_dir.exists() {
-            if let Ok(bundled_path) = get_bundled_tavern_path(app2.clone()) {
-                let bundled_dir = PathBuf::from(&bundled_path);
-                let pkg = bundled_dir.join("package.json");
-                let bundled_version = fs::read_to_string(&pkg)
-                    .ok()
-                    .and_then(|c| serde_json::from_str::<serde_json::Value>(&c).ok())
-                    .and_then(|v| v.get("version").and_then(|x| x.as_str()).map(String::from))
-                    .or_else(|| {
-                        bundled_dir
-                            .file_name()
-                            .and_then(|n| n.to_str())
-                            .and_then(|n| n.strip_prefix("sillytavern-"))
-                            .map(String::from)
-                    });
-                if let Some(version) = bundled_version {
-                    return Ok(crate::types::LocalTavernItem {
-                        version,
-                        path: bundled_path,
-                        has_node_modules: bundled_dir.join("node_modules").join("express").exists(),
-                    });
-                }
-            }
-            if ver_item.version.is_empty() {
-                return Err("未设置".to_string());
-            }
+        if ver_item.version.is_empty() {
+            return Err("未设置".to_string());
+        }
+        if !ver_dir.join("server.js").is_file() {
             return Err("未安装".to_string());
         }
         let pkg = ver_dir.join("package.json");
@@ -3459,6 +3417,31 @@ pub async fn start_sillytavern(
         PathBuf::from(&version_item.path)
     };
 
+    if !st_dir.exists() {
+        return match lang {
+            Lang::ZhCn => Err(format!("版本 {} 的目录不存在", version_item.version)),
+            Lang::EnUs => Err(format!(
+                "Directory for version {} not found",
+                version_item.version
+            )),
+        };
+    }
+
+    let node = crate::node::check_nodejs(app.clone()).await?;
+    let node_path = node.path.map(PathBuf::from).ok_or_else(|| match lang {
+        Lang::ZhCn => "找不到兼容的 Node.js，请在设置中安装或切换 Node.js",
+        Lang::EnUs => "No compatible Node.js found. Install or switch Node.js in Settings.",
+    })?;
+    let node_ver_str = node.version.as_deref().unwrap_or("unknown");
+
+    let server_js = st_dir.join("server.js");
+    if !server_js.exists() {
+        return match lang {
+            Lang::ZhCn => Err("找不到 server.js，酒馆文件可能损坏".to_string()),
+            Lang::EnUs => Err("server.js not found".to_string()),
+        };
+    }
+
     let st_data = if config.data_mode == "local" {
         st_dir.join("data")
     } else {
@@ -3493,32 +3476,7 @@ pub async fn start_sillytavern(
         }
     }
 
-    if !st_dir.exists() {
-        return match lang {
-            Lang::ZhCn => Err(format!("版本 {} 的目录不存在", version_item.version)),
-            Lang::EnUs => Err(format!(
-                "Directory for version {} not found",
-                version_item.version
-            )),
-        };
-    }
-
-    let mut node_path = if cfg!(target_os = "windows") {
-        data_dir.join("node").join("node.exe")
-    } else {
-        data_dir.join("node").join("bin/node")
-    };
-    if !node_path.exists() {
-        node_path = PathBuf::from("node");
-    }
-
-    let server_js = st_dir.join("server.js");
-    if !server_js.exists() {
-        return match lang {
-            Lang::ZhCn => Err("找不到 server.js，酒馆文件可能损坏".to_string()),
-            Lang::EnUs => Err("server.js not found".to_string()),
-        };
-    }
+    crate::extensions::migrate_legacy_user_extensions(&st_data);
 
     // ─── 启动前依赖完整性检查 & 精准修复 ────────────────────────────────────
     // 读取酒馆自身的 package.json，对比 dependencies 与 node_modules 实际状况
@@ -3656,17 +3614,8 @@ pub async fn start_sillytavern(
         std_cmd.arg("--inspect");
     }
 
-    // 判断实际 Node 版本是否 >= 18.19.0（--import 参数的最低支持版本）
-    let import_supported = node_supports_import(&node_path);
-    let node_ver_str = get_actual_node_version(&node_path)
-        .map(|(a, b, c)| format!("v{}.{}.{}", a, b, c))
-        .unwrap_or_else(|| "unknown".to_string());
-
-    tracing::info!(
-        "Node.js 版本检查: 实际 {}, --import 支持(>=18.19.0)={}",
-        node_ver_str,
-        import_supported
-    );
+    let import_supported = node_supports_import(node_ver_str);
+    tracing::info!("Node.js {} ({})，--import 支持={}", node_ver_str, node.source, import_supported);
 
     // --import 拦截脚本：仅在 GitHub 加速开启 且 Node >= 18.19.0 时才注入
     // 加速关闭 或 Node 版本过低 → 跳过（低版本不支持 ESM --import 参数）
@@ -3869,10 +3818,8 @@ console.log('[GitHub Proxy] URL interceptor loaded, proxy:', PROXY_URL);
     let path_env = std::env::var_os("PATH").unwrap_or_default();
     let mut paths = std::env::split_paths(&path_env).collect::<Vec<_>>();
 
-    let node_bin_dir = data_dir.join("node");
-    if node_bin_dir.exists() {
-        paths.insert(0, node_bin_dir.join("bin"));
-        paths.insert(0, node_bin_dir);
+    if let Some(node_bin_dir) = node_path.parent() {
+        paths.insert(0, node_bin_dir.to_owned());
     }
 
     // 检查系统是否有 Git，如果没有才添加 MinGit 到 PATH
@@ -3989,16 +3936,12 @@ console.log('[GitHub Proxy] URL interceptor loaded, proxy:', PROXY_URL);
     // - Node >= 18.19.0：已通过 --import 拦截器处理，不再需要全局 git config
     // - Node < 18.19.0（不支持 --import）：改用全局 git config URL 重写做加速
     //   停止服务或软件关闭时会自动还原此配置
-    if config.github_proxy.enable && !config.github_proxy.url.is_empty() && !import_supported {
-        let proxy_url = config.github_proxy.url.trim_end_matches('/');
-        let git_exe = get_git_exe(&app);
-        tracing::info!(
-            "GitHub 加速(git config 模式): proxy={}, git={}",
-            proxy_url,
-            git_exe.display()
-        );
-        set_git_global_proxy(&git_exe, proxy_url);
-    }
+    let legacy_proxy = if config.github_proxy.enable && !config.github_proxy.url.is_empty() && !import_supported {
+        let proxy_url = config.github_proxy.url.trim_end_matches('/').to_string();
+        Some((get_git_exe(&app), proxy_url))
+    } else {
+        None
+    };
 
     std_cmd
         .stdin(std::process::Stdio::null())
@@ -4028,6 +3971,9 @@ console.log('[GitHub Proxy] URL interceptor loaded, proxy:', PROXY_URL);
         Lang::EnUs => format!("Failed to start: {}", e),
     })?;
 
+    if let Some((exe, proxy)) = &legacy_proxy {
+        set_git_global_proxy(exe, proxy);
+    }
     *state.child_pid.lock().await = child.id();
 
     if let Some(pid) = child.id() {
@@ -4218,23 +4164,33 @@ console.log('[GitHub Proxy] URL interceptor loaded, proxy:', PROXY_URL);
     let child_pid_arc = state.inner().child_pid.clone();
     let my_pid = child.id();
     tokio::spawn(async move {
-        tokio::select! {
-            _ = child.wait() => { let _ = app3.emit("process-log", "INFO: 进程已退出".to_string()); }
-            _ = kill_rx.recv() => { let _ = child.kill().await; let _ = app3.emit("process-log", "INFO: 进程已被终止".to_string()); }
-        }
-        // 只有当前记录的仍是本代进程时才清理状态，避免旧监控任务清掉快速重启后的新进程状态
-        let mut pid_guard = child_pid_arc.lock().await;
-        let still_mine = match (my_pid, *pid_guard) {
-            (Some(mine), Some(cur)) => mine == cur,
-            (None, _) => true,
-            (Some(_), None) => false,
+        let outcome = tokio::select! {
+            biased;
+            _ = kill_rx.recv() => { let _ = child.kill().await; None }
+            result = child.wait() => Some(result),
         };
-        if still_mine {
+        // 与启动/停止保持相同加锁顺序；快速重启时旧任务不得重置新进程。
+        let mut kill_guard = kill_tx_arc.lock().await;
+        let mut pid_guard = child_pid_arc.lock().await;
+        if let Some((exe, proxy)) = &legacy_proxy {
+            if pid_guard.is_none() || *pid_guard == my_pid {
+                unset_git_global_proxy(exe, proxy);
+            }
+        }
+        if *pid_guard == my_pid && kill_guard.is_some() {
             *pid_guard = None;
-            drop(pid_guard);
-            let mut kill_guard = kill_tx_arc.lock().await;
             *kill_guard = None;
-            drop(kill_guard);
+            if let Some(result) = outcome {
+                let reason = match result {
+                    Ok(status) => match status.code() {
+                        Some(code) => format!("退出码 {} (0x{:08X})", code, code as u32),
+                        None => status.to_string(),
+                    },
+                    Err(e) => format!("等待子进程失败: {}", e),
+                };
+                tracing::error!("SillyTavern PID {:?} 异常退出，{}", my_pid, reason);
+                let _ = app3.emit("process-log", format!("ERROR: SillyTavern 异常退出，{}", reason));
+            }
             let _ = app3.emit("process-exit", ());
         }
     });
@@ -4247,6 +4203,14 @@ pub async fn stop_sillytavern(
     app: tauri::AppHandle,
     state: tauri::State<'_, ProcessState>,
 ) -> Result<(), String> {
+    stop_process(&app, &state, None).await
+}
+
+async fn stop_process(
+    app: &AppHandle,
+    state: &ProcessState,
+    expected_pid: Option<u32>,
+) -> Result<(), String> {
     let mut guard = state.kill_tx.lock().await;
     let mut pid_guard = state.child_pid.lock().await;
 
@@ -4254,6 +4218,10 @@ pub async fn stop_sillytavern(
         return Ok(());
     }
 
+    if expected_pid.is_some() && expected_pid != *pid_guard {
+        return Ok(());
+    }
+    let _ = app.emit("process-intentional-stop", ());
     tracing::info!("尝试停止酒馆...");
     if let Some(tx) = guard.take() {
         let _ = tx.send(()).await;
@@ -4278,31 +4246,7 @@ pub async fn stop_sillytavern(
         }
     }
 
-    // 还原全局 git config：
-    // 只有在「加速开 + Node < 18.19.0」时才设置过全局 git config，才需要还原
-    // （加速开 + Node >= 18.19.0 时用的是 --import 拦截器，没有动全局 git config）
-    let config = read_app_config_from_disk(&app);
-    if config.github_proxy.enable && !config.github_proxy.url.is_empty() {
-        use tauri::Manager;
-        let data_dir = app.path().app_data_dir().unwrap_or_default();
-        let node_path = if cfg!(target_os = "windows") {
-            data_dir.join("node").join("node.exe")
-        } else {
-            data_dir.join("node").join("bin/node")
-        };
-        let node_path = if node_path.exists() {
-            node_path
-        } else {
-            std::path::PathBuf::from("node")
-        };
-
-        if !node_supports_import(&node_path) {
-            let proxy_url = config.github_proxy.url.trim_end_matches('/').to_string();
-            let git_exe = get_git_exe(&app);
-            unset_git_global_proxy(&git_exe, &proxy_url);
-        }
-    }
-
+    let _ = app.emit("process-exit", ());
     Ok(())
 }
 
@@ -4411,44 +4355,16 @@ pub async fn open_tavern_desktop_window(
 
     // 监听子窗口关闭事件，关闭时自动停止酒馆服务
     let app_clone = app.clone();
-    let kill_tx_arc = state.inner().kill_tx.clone();
-    let child_pid_arc = state.inner().child_pid.clone();
+    // 窗口属于创建时的进程，旧窗口关闭不得终止已重启的新进程。
+    let window_pid = *state.child_pid.lock().await;
     window.on_window_event(move |event| {
         if let tauri::WindowEvent::Destroyed = event {
-            tracing::info!("桌面程序窗口已关闭，正在停止酒馆服务...");
             let app2 = app_clone.clone();
-            let kill_tx2 = kill_tx_arc.clone();
-            let child_pid2 = child_pid_arc.clone();
             tauri::async_runtime::spawn(async move {
-                // 先通知前端：这是主动停止，不要当作异常退出
-                let _ = app2.emit("process-intentional-stop", ());
-
-                // 发送 kill 信号
-                {
-                    let mut guard = kill_tx2.lock().await;
-                    if let Some(tx) = guard.take() {
-                        let _ = tx.send(()).await;
-                    }
+                if window_pid.is_some() {
+                    let state = app2.state::<ProcessState>();
+                    let _ = stop_process(&app2, &state, window_pid).await;
                 }
-                // 强制 kill 进程树
-                if let Some(pid) = child_pid2.lock().await.take() {
-                    #[cfg(target_os = "windows")]
-                    {
-                        use std::os::windows::process::CommandExt;
-                        let mut cmd = std::process::Command::new("taskkill");
-                        cmd.args(["/F", "/PID", &pid.to_string(), "/T"])
-                            .creation_flags(0x08000000);
-                        let _ = cmd.output();
-                    }
-                    #[cfg(not(target_os = "windows"))]
-                    {
-                        let _ = std::process::Command::new("kill")
-                            .args(["-9", &pid.to_string()])
-                            .output();
-                    }
-                }
-                tracing::info!("桌面程序模式：酒馆服务已停止");
-                // process-exit 会由 stdout 监听任务自然触发，无需手动 emit
             });
         }
     });
@@ -5334,4 +5250,39 @@ pub async fn repair_missing_deps(
     let _ = app.emit("tavern-dep-repaired", ());
 
     Ok(())
+}
+
+#[cfg(test)]
+mod bundled_tests {
+    use super::*;
+
+    #[test]
+    fn recognizes_moved_bundles_but_preserves_user_paths() {
+        let new = "/Applications/Tavern Deepseek.app/Contents/Resources/sillytavern-1.19.1";
+        for old in [
+            "/private/tmp/Previous.APP/contents/Resources/SillyTavern-1.18.0",
+            "/Applications/Old.app/Contents/Resources/sillytavern",
+            r"C:\AppData\Tavern Deepseek\sillytavern-1.18.0",
+        ] {
+            assert!(is_bundled_path(old, new), "{old}");
+        }
+        for external in ["", "/Volumes/Backup/Resources/sillytavern-1.18.0", "/data/SillyTavern"] {
+            assert!(!is_bundled_path(external, new), "{external}");
+        }
+    }
+
+    #[test]
+    fn ignores_broken_bundle_and_prefers_current_release() {
+        let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        for subdir in ["sillytavern-1.18.0", "sillytavern-1.19.1"] {
+            let dir = root.join(subdir);
+            fs::create_dir_all(&dir).unwrap();
+            fs::write(dir.join("server.js"), "").unwrap();
+            fs::write(dir.join("package.json"), "{}").unwrap();
+        }
+        assert_eq!(find_bundled_tavern(&root), Some(root.join("sillytavern-1.19.1")));
+        fs::remove_file(root.join("sillytavern-1.19.1/server.js")).unwrap();
+        assert_eq!(find_bundled_tavern(&root), Some(root.join("sillytavern-1.18.0")));
+        fs::remove_dir_all(root).unwrap();
+    }
 }

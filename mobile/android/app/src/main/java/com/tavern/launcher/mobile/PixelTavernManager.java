@@ -71,7 +71,7 @@ public final class PixelTavernManager {
         }
         return balance;
     }
-    private static final String UA = "TavernLauncherMobile/3.2.8";
+    private static final String UA = "TavernLauncherMobile/" + BuildConfig.VERSION_NAME;
     private static final int MAX_IMAGE_CACHE = 80;
 
     private static Context appContext;
@@ -235,7 +235,7 @@ public final class PixelTavernManager {
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject p = arr.optJSONObject(i);
                 if (p == null) continue;
-                if ("deepseek_tavern".equals(p.optString("id")) || p.optBoolean("isDefault")) {
+                if ("deepseek_tavern".equals(p.optString("id"))) {
                     key = p.optString("apiKey", "");
                     break;
                 }
@@ -243,6 +243,7 @@ public final class PixelTavernManager {
         }
         JSONObject info = new JSONObject();
         boolean hasSession = session != null;
+        if (hasSession && !session.optBoolean("launcherKeyReady", true)) key = "";
         info.put("logged_in", hasSession);
         info.put("username", hasSession ? session.optString("username", "") : "");
         info.put("display_name", hasSession ? session.optString("displayName", "") : "");
@@ -266,6 +267,8 @@ public final class PixelTavernManager {
                             JSONObject u = j.optJSONObject("user");
                             if (u != null && u.has("balance_usd")) {
                                 s.put("balanceUsd", u.optDouble("balance_usd", s.optDouble("balanceUsd", 0)));
+                                JSONObject current = loadSession();
+                                if (current == null || !cookie.equals(current.optString("chatCookie"))) return buildAccountInfo(current);
                                 saveSession(s);
                             }
                             return buildAccountInfo(s);
@@ -364,7 +367,7 @@ public final class PixelTavernManager {
                 }
             }
         }
-        if (key.isEmpty()) throw new IOException("获取 launch-tavern-chat 完整密钥失败");
+        if (key.isEmpty() || key.contains("*")) throw new IOException("获取 launch-tavern-chat 完整密钥失败");
         if (!key.startsWith("sk-")) key = "sk-" + key;
         resultHolder.put("apiKey", key);
     }
@@ -426,6 +429,8 @@ public final class PixelTavernManager {
         s.put("balanceUsd", balance);
         s.put("expiresAt", expiresAt);
 
+        if (chatCookie.isEmpty()) throw new IOException("像素酒馆未返回登录会话，请重新登录");
+        s.put("launcherKeyReady", false);
         String note = "";
         // ② 同账号登录酒馆专属大模型并获取/创建 launch-tavern-chat 密钥
         try {
@@ -448,6 +453,7 @@ public final class PixelTavernManager {
             String key = holder.optString("apiKey", "");
             if (!key.isEmpty()) {
                 upsertTavernProvider(key, "deepseek-tavern-v2-pro-ooc");
+                s.put("launcherKeyReady", true);
                 note = "已自动获取 launch-tavern-chat 密钥并保存到「酒馆专属大模型」供应商";
             }
         } catch (Exception e) {
@@ -534,6 +540,20 @@ public final class PixelTavernManager {
             if (p != null && id.equals(p.optString("id"))) return p;
         }
         return null;
+    }
+
+    static void ensureVoiceKey(File userDir) throws Exception {
+        File file = new File(userDir, "secrets.json");
+        if (!file.isFile()) return;
+        JSONObject s = loadSession(), provider = findProvider(loadProviders(), "deepseek_tavern");
+        if ((s != null && !s.optBoolean("launcherKeyReady", true)) || provider == null ||
+                !(TAVERN_BASE + "/v1").equals(provider.optString("baseUrl"))) return;
+        String key = provider.optString("apiKey").trim();
+        if (key.isEmpty() || key.contains("*")) return;
+        JSONObject secrets = new JSONObject(readFile(file));
+        if (secrets.has("api_key_tavern_launcher")) return;
+        ensureSecret(secrets, "api_key_tavern_launcher", key);
+        writePrivate(file, secrets.toString(2));
     }
 
     private static void upsertTavernProvider(String apiKey, String preferredModel) throws Exception {
@@ -649,19 +669,29 @@ public final class PixelTavernManager {
         try {
             JSONObject p = resolveProvider(payload);
             JSONArray models = fetchModelsFor(p);
+            if (models.length() == 0) throw new IOException("未获取到模型，请检查地址或手动输入模型名");
             res.put("ok", true);
             res.put("models", models);
-            res.put("msg", "连接成功，发现 " + models.length() + " 个模型");
+            res.put("msg", "已获取 " + models.length() + " 个模型，尚未测试聊天回复");
         } catch (Exception e) {
             try { res.put("ok", false); res.put("error", e.getMessage() == null ? e.toString() : e.getMessage()); res.put("models", new JSONArray()); } catch (Exception ignored) {}
         }
         return res;
     }
 
-    private static JSONArray fetchModelsFor(JSONObject p) throws Exception {
-        String format = p.optString("format", "openai");
+    private static String providerBase(JSONObject p) {
         String base = p.optString("baseUrl", "").trim();
         while (base.endsWith("/")) base = base.substring(0, base.length() - 1);
+        String format = p.optString("format", "openai");
+        String suffix = "responses".equals(format) ? "/responses" : "/chat/completions";
+        if (("responses".equals(format) || "openai".equals(format)) && base.endsWith(suffix))
+            base = base.substring(0, base.length() - suffix.length());
+        return base;
+    }
+
+    private static JSONArray fetchModelsFor(JSONObject p) throws Exception {
+        String format = p.optString("format", "openai");
+        String base = providerBase(p);
         String key = p.optString("apiKey", "").trim();
         if (base.isEmpty()) throw new IOException("请填写 API 地址");
         if (key.isEmpty()) throw new IOException("请填写 API Key");
@@ -726,14 +756,25 @@ public final class PixelTavernManager {
     }
 
     private static void ensureSecret(JSONObject secrets, String key, String value) throws Exception {
-        JSONArray arr = new JSONArray();
-        JSONObject it = new JSONObject();
-        it.put("id", UUID.randomUUID().toString());
-        it.put("value", value);
-        it.put("label", "像素酒馆启动器");
-        it.put("active", true);
-        arr.put(it);
-        secrets.put(key, arr);
+        // Retain user-managed entries and the active id when the key is unchanged.
+        JSONArray old = secrets.optJSONArray(key), keep = new JSONArray();
+        JSONObject selected = null;
+        if (old != null) for (int i = 0; i < old.length(); i++) {
+            JSONObject item = old.optJSONObject(i);
+            if (item == null) continue;
+            String label = item.optString("label");
+            if (!value.isEmpty() && value.equals(item.optString("value")) && selected == null) {
+                selected = item;
+            } else if (!"像素酒馆启动器".equals(label) && !"酒馆启动器移动版".equals(label)) {
+                keep.put(item.put("active", false));
+            }
+        }
+        if (!value.isEmpty()) {
+            if (selected == null) selected = new JSONObject().put("id", UUID.randomUUID().toString())
+                    .put("value", value).put("label", "像素酒馆启动器");
+            keep.put(selected.put("active", true));
+        }
+        if (keep.length() > 0) secrets.put(key, keep); else secrets.remove(key);
     }
 
     private static JSONObject ensureObject(JSONObject parent, String key) throws Exception {
@@ -746,24 +787,45 @@ public final class PixelTavernManager {
         JSONObject store = loadProviders();
         JSONObject p = findProvider(store, id);
         if (p == null) throw new IllegalArgumentException("未找到该 API 供应商");
+        return LauncherChat.withSettingsLock(() -> {
+            JSONObject result = writeChatConfig(p);
+            store.put("activeId", id);
+            saveProvidersStore(store);
+            return result;
+        });
+    }
+
+    static JSONObject writeChatConfig(JSONObject p) throws Exception {
         File settingsFile = new File(userDir(), "settings.json");
-        if (!settingsFile.exists()) {
-            throw new IllegalStateException("SillyTavern 尚未初始化：请先启动一次 SillyTavern，待就绪后再应用 API 配置");
-        }
-        JSONObject settings = new JSONObject(readFile(settingsFile));
+        JSONObject settings = settingsFile.exists() ? new JSONObject(readFile(settingsFile)) : new JSONObject();
         File secretsFile = new File(userDir(), "secrets.json");
         JSONObject secrets = secretsFile.exists() ? new JSONObject(readFile(secretsFile)) : new JSONObject();
         JSONObject oai = ensureObject(settings, "oai_settings");
-        String base = p.optString("baseUrl", "").trim();
-        while (base.endsWith("/")) base = base.substring(0, base.length() - 1);
+        String base = providerBase(p);
         String key = p.optString("apiKey", "").trim();
         String model = p.optString("model", "").trim();
         String format = p.optString("format", "openai");
+        if (base.isEmpty() || hostOf(base).isEmpty() || !(base.startsWith("https://") || base.startsWith("http://")))
+            throw new IOException("请填写有效的 API 地址");
+        if (model.isEmpty()) throw new IOException("请选择聊天模型");
+        if (key.contains("*")) throw new IOException("密钥不完整，请重新登录或填写完整密钥");
+        if ("deepseek_tavern".equals(p.optString("id"))) {
+            JSONObject session = loadSession();
+            if (key.isEmpty() || (session != null && !session.optBoolean("launcherKeyReady", true)))
+                throw new IOException("未取得本次登录的聊天密钥，请重新登录像素酒馆");
+        }
+        LauncherChat.activate(settings);
+        JSONObject account = settings.getJSONObject("accountStorage");
+        if ("responses".equals(format)) account.put("tavernLauncherResponsesEndpoint", base);
+        else account.remove("tavernLauncherResponsesEndpoint");
+        if ("deepseek_tavern".equals(p.optString("id")) && (TAVERN_BASE + "/v1").equals(base)) {
+            ensureSecret(secrets, "api_key_tavern_launcher", key);
+        }
         String note;
         if ("anthropic".equals(format)) {
             oai.put("chat_completion_source", "claude");
             oai.put("claude_model", model);
-            if (key.isEmpty()) secrets.remove("api_key_claude"); else ensureSecret(secrets, "api_key_claude", key);
+            ensureSecret(secrets, "api_key_claude", key);
             if (!base.isEmpty() && !"api.anthropic.com".equals(hostOf(base))) {
                 oai.put("reverse_proxy", base); oai.put("proxy_password", key);
             } else {
@@ -773,7 +835,7 @@ public final class PixelTavernManager {
         } else if ("google".equals(format)) {
             oai.put("chat_completion_source", "makersuite");
             oai.put("google_model", model);
-            if (key.isEmpty()) secrets.remove("api_key_makersuite"); else ensureSecret(secrets, "api_key_makersuite", key);
+            ensureSecret(secrets, "api_key_makersuite", key);
             if (!base.isEmpty() && !"generativelanguage.googleapis.com".equals(hostOf(base))) {
                 oai.put("reverse_proxy", base); oai.put("proxy_password", key);
             } else {
@@ -781,13 +843,18 @@ public final class PixelTavernManager {
             }
             note = "Google Gemini (" + p.optString("name") + ")";
         } else {
+            if (!base.equals(oai.optString("custom_url"))) {
+                oai.remove("custom_include_headers");
+                oai.remove("custom_include_body");
+                oai.remove("custom_exclude_body");
+            }
             oai.put("chat_completion_source", "custom");
             oai.put("custom_url", base);
             oai.put("custom_model", model);
             oai.put("reverse_proxy", "");
             oai.put("proxy_password", "");
-            if (key.isEmpty()) secrets.remove("api_key_custom"); else ensureSecret(secrets, "api_key_custom", key);
-            note = "OpenAI 兼容 (" + p.optString("name") + ")";
+            ensureSecret(secrets, "api_key_custom", key);
+            note = ("responses".equals(format) ? "OpenAI Responses (" : "OpenAI 兼容 (") + p.optString("name") + ")";
         }
         oai.put("openai_max_context", 1000000);
         oai.put("openai_max_tokens", 20000);
@@ -796,14 +863,20 @@ public final class PixelTavernManager {
         JSONObject power = ensureObject(settings, "power_user");
         power.put("auto_connect", true);
         settings.put("power_user", power);
-        writeFileAtomic(settingsFile, settings.toString(2));
-        writeFileAtomic(secretsFile, secrets.toString(2));
+        String previousSecrets = secretsFile.exists() ? readFile(secretsFile) : "{}";
+        writePrivate(secretsFile, secrets.toString(2));
+        try {
+            writePrivate(settingsFile, settings.toString(2));
+        } catch (Exception e) {
+            writePrivate(secretsFile, previousSecrets);
+            throw e;
+        }
         enforcePresetLimits();
         JSONObject out = new JSONObject();
         out.put("ok", true);
-        out.put("message", "已应用「" + p.optString("name") + "」到 SillyTavern：聊天 API → " + note + "，模型 " + model + "，上下文 1M / 最大回复 2w。请点击「应用内打开 SillyTavern」查看；浏览器打开可能因本地存储隔离导致配置不生效。");
+        out.put("message", "已应用「" + p.optString("name") + "」到 SillyTavern：聊天 API → " + note + "，模型 " + model + "，上下文 1M / 最大回复 2w。已打开的酒馆页面请先刷新，再发送一条消息验证回复。");
         out.put("model", model);
-        out.put("provider", p);
+        out.put("providerId", p.optString("id"));
         return out;
     }
 
@@ -1815,16 +1888,13 @@ public final class PixelTavernManager {
     static void writeFileAtomic(File target, String content) throws IOException {
         File parent = target.getParentFile();
         if (parent != null && !parent.exists()) parent.mkdirs();
-        File tmp = new File(parent, target.getName() + ".pt.tmp");
-        writeBytes(tmp, content.getBytes(StandardCharsets.UTF_8));
-        if (target.exists()) {
-            //noinspection ResultOfMethodCallIgnored
-            target.delete();
-        }
-        if (!tmp.renameTo(target)) {
-            writeBytes(target, content.getBytes(StandardCharsets.UTF_8));
-            //noinspection ResultOfMethodCallIgnored
-            tmp.delete();
+        File tmp = File.createTempFile(".launcher-", ".tmp", parent);
+        try {
+            writeBytes(tmp, content.getBytes(StandardCharsets.UTF_8));
+            // Same-directory rename replaces atomically on Android, without a missing-file window.
+            if (!tmp.renameTo(target)) throw new IOException("无法保存 " + target.getName());
+        } finally {
+            if (tmp.exists()) tmp.delete();
         }
     }
 

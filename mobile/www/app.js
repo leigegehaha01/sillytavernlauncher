@@ -144,8 +144,8 @@
   let lastState = null
   let stopping = false
   let pollTimer = null
-  let busyPoll = false
-  let slowTimer = null
+  let statusEpoch = 0
+  let startPending = false
 
   function setBadge(text, cls) {
     if (!launchEls.badge) return
@@ -199,6 +199,7 @@
       launchEls.statusMessage.classList.add('error')
       launchEls.btnStart.disabled = false
       launchEls.btnStartText.textContent = '重试启动本地 SillyTavern'
+      launchEls.runInfo.textContent = '服务异常'
       launchEls.btnOpenInApp.disabled = true
       launchEls.btnOpenBrowser.disabled = true
     } else if (ready) {
@@ -211,7 +212,6 @@
       launchEls.btnOpenBrowser.disabled = false
       launchEls.runInfo.textContent = `运行中 · 端口 ${stateObj.port || 11451}`
       if (prev && !prev.ready) toast('SillyTavern 已就绪，请点击「应用内打开」')
-      if ($('btnOpenInAppFromApi') && !$('btnOpenInAppFromApi').classList.contains('hidden')) $('btnOpenInAppFromApi').disabled = false
     } else if (extracting || starting) {
       setBadge(extracting ? '解压中' : '启动中', 'badge-busy')
       launchEls.statusMessage.textContent = extracting
@@ -224,8 +224,7 @@
       launchEls.runInfo.textContent = extracting ? '解压资源中' : '启动中'
     } else {
       setBadge('未启动', 'badge-idle')
-      if (!prev || prev.ready || prev.error) launchEls.statusMessage.textContent = '点击下方按钮启动内置 SillyTavern。'
-      else if (!launchEls.statusMessage.textContent) launchEls.statusMessage.textContent = '点击下方按钮启动内置 SillyTavern。'
+      launchEls.statusMessage.textContent = '点击下方按钮启动内置 SillyTavern。'
       launchEls.btnStart.disabled = false
       launchEls.btnStartText.textContent = running ? '继续启动本地 SillyTavern' : '启动本地 SillyTavern'
       launchEls.btnOpenInApp.disabled = !running
@@ -233,15 +232,26 @@
       launchEls.runInfo.textContent = running ? '运行中（等待就绪）' : '未启动'
     }
 
-    if (!stateObj.busy && !extracting && !starting) {
-      if (ready || !running) stopPolling()
-      else scheduleSlowPoll()
+    if (stopping) {
+      launchEls.btnStart.disabled = true
+      launchEls.btnOpenInApp.disabled = true
+      launchEls.btnOpenBrowser.disabled = true
     }
+    const apiOpen = $('btnOpenInAppFromApi')
+    if (apiOpen) apiOpen.disabled = !ready || stopping
+    stopPolling()
+    if (stopping || document.hidden) return
+    // Re-check the service while this page is visible. A recovered HTTP
+    // probe or an Android service exit must both be reflected without a tap.
+    if (extracting || starting || stateObj.busy) schedulePoll(700)
+    else if (running && !ready) schedulePoll(2500)
+    else if (ready && isAndroid) schedulePoll(8000)
   }
 
   async function stopLocalTavern() {
-    if (stopping) return
+    if (stopping || startPending) return
     stopping = true
+    statusEpoch++
     if (lastState) renderLaunch(lastState)
     $('statusMessage').classList.remove('error', 'ok')
     $('statusMessage').textContent = '正在关闭 SillyTavern…'
@@ -254,46 +264,30 @@
     }
     toast('已关闭 SillyTavern')
     if (res && res.state) renderLaunch(res.state)
-    setTimeout(refreshStatus, 500)
-    setTimeout(refreshStatus, 1400)
+    else refreshStatus()
   }
 
-  async function pollStatus() {
-    if (busyPoll) return
-    busyPoll = true
-    try {
-      const st = await callNative('getStatus', {})
-      if (st && st.ok !== false) {
-        const s = st.state || st
-        applyPlatform(s.platform || '')
-        renderLaunch(s)
-      }
-    } catch (e) {} finally { busyPoll = false }
-  }
-  function startPolling(interval) {
-    stopPolling()
-    pollTimer = setInterval(pollStatus, interval || 700)
-  }
   function stopPolling() {
-    if (pollTimer) { clearInterval(pollTimer); pollTimer = null }
+    clearTimeout(pollTimer)
+    pollTimer = null
   }
-  function scheduleSlowPoll() {
-    if (slowTimer) return
-    slowTimer = setTimeout(() => {
-      slowTimer = null
-      pollStatus()
-      if (lastState && lastState.running && !lastState.ready) scheduleSlowPoll()
-    }, 2500)
+  function schedulePoll(delay) {
+    stopPolling()
+    if (!document.hidden) pollTimer = setTimeout(refreshStatus, delay)
   }
   async function refreshStatus() {
+    if (stopping || startPending) return
+    stopPolling()
+    const epoch = ++statusEpoch
     const st = await callNative('getStatus', {})
+    if (epoch !== statusEpoch) return
     if (st && st.ok !== false) {
       const s = st.state || st
       applyPlatform(s.platform || '')
       renderLaunch(s)
-      if (s.busy || s.extracting || s.starting) startPolling(700)
     } else {
       toast(st && st.error ? st.error : '无法连接原生桥接')
+      if (lastState && (lastState.running || lastState.busy)) schedulePoll(2500)
     }
   }
 
@@ -321,7 +315,8 @@
   // ───────────────────────── Account & API ─────────────────────────
   function syncTavernFromAccount() {
     const prow = state.providers.providers.find(p => p.id === 'deepseek_tavern')
-    if (state.loggedIn && prow) {
+    const ready = state.loggedIn && state.account?.has_api_key
+    if (ready && prow) {
       $('tavernLocked').classList.add('hidden')
       $('tavernUnlocked').classList.remove('hidden')
       $('tavernBadge').textContent = '已登录'
@@ -329,10 +324,13 @@
     } else {
       $('tavernLocked').classList.remove('hidden')
       $('tavernUnlocked').classList.add('hidden')
-      $('tavernBadge').textContent = '未登录'
+      $('tavernLocked').textContent = state.loggedIn
+        ? '未获取当前账号的聊天密钥，请退出后重新登录。也可以在下方使用自备 API。'
+        : '请先在上方登录像素酒馆，再选择模型并应用到 SillyTavern。'
+      $('tavernBadge').textContent = state.loggedIn ? '等待密钥' : '未登录'
       $('tavernBadge').className = 'badge badge-idle'
     }
-    $('launchApiHint').textContent = state.loggedIn ? '已登录像素酒馆，可直接选择模型并应用到 SillyTavern' : '登录像素酒馆自动配置，或添加多个 API 供应商'
+    $('launchApiHint').textContent = ready ? '已登录像素酒馆，可直接选择模型并应用到 SillyTavern' : '登录像素酒馆自动配置，或添加多个 API 供应商'
     updateMarketLoginBar()
   }
 
@@ -354,14 +352,16 @@
     syncTavernFromAccount()
   }
 
+  let sessionRequest = 0
   async function refreshSession(showMsg) {
     if (!state.isAndroidUi) return
+    const request = ++sessionRequest
     const res = await callNative('ptSessionStatus', {})
-    if (res && res.ok) {
+    if (request === sessionRequest && res && res.ok) {
       state.account = res.account || {}
       state.loggedIn = !!state.account.logged_in
       renderAccount()
-      if (state.loggedIn && !state.tavernModels.length) loadTavernModels(false)
+      if (state.loggedIn && state.account.has_api_key && !state.tavernModels.length) loadTavernModels(false)
       if (showMsg && !state.loggedIn) toast('请先登录像素酒馆账号')
     }
   }
@@ -380,22 +380,36 @@
       toast((res && res.error) || '登录失败')
       return
     }
+    sessionRequest++
     $('ptPassword').value = ''
-    const msg = res.message || '登录成功'
-    setMsg($('ptLoginMsg'), esc(msg) + '。请在下方选择模型并应用到 SillyTavern。', 'ok')
-    toast('登录成功')
-    await refreshSession(false)
+    state.tavernModels = []
+    state.account = res.account || {}
+    state.loggedIn = !!state.account.logged_in
+    renderAccount()
     await refreshProviders()
-    await loadTavernModels(true)
-    syncTavernFromAccount()
-    // 自动尝试应用默认/当前模型（与桌面端登录后自动配置一致）
-    await applyTavernModel(true)
+    if (!state.loggedIn || !state.account.has_api_key) {
+      const error = res.message || '未取得本次登录的聊天密钥，请重新登录。'
+      setMsg($(state.loggedIn ? 'ptAcctMsg' : 'ptLoginMsg'), esc(error), 'error')
+      toast(error)
+      return
+    }
+    setMsg($('ptAcctMsg'), '已登录，正在获取当前账号可用的聊天模型…')
+    toast('登录成功')
+    if (await loadTavernModels(true)) await applyTavernModel(true)
+    else setMsg($('ptAcctMsg'), '已登录，尚未应用模型。请查看下方的模型列表提示。')
   }
 
   async function doLogout() {
     await callNative('ptLogout', {})
+    sessionRequest++
+    modelRequest++
     state.account = null
     state.loggedIn = false
+    state.tavernModels = []
+    fillModelSelect([])
+    setMsg($('ptAcctMsg'), '')
+    setMsg($('ptLoginMsg'), '')
+    $('btnOpenInAppFromApi').classList.add('hidden')
     renderAccount()
     toast('已退出像素酒馆账号')
   }
@@ -407,8 +421,7 @@
     const currentModel = (prow && prow.model) || 'deepseek-tavern-v2-pro-ooc'
     const ordered = []
     const push = m => { if (m && !ordered.includes(m)) ordered.push(m) }
-    RECOMMENDED_MODELS.forEach(push)
-    if (currentModel) push(currentModel)
+    RECOMMENDED_MODELS.filter(m => models.includes(m)).forEach(push)
     ;(models || []).forEach(push)
     sel.innerHTML = ordered.map(m => {
       const label = m === 'deepseek-tavern-v2-pro-ooc' ? m + '（推荐 · OOC 破限）'
@@ -419,32 +432,36 @@
     else if (ordered.length) sel.value = ordered[0]
   }
 
+  let modelRequest = 0
   async function loadTavernModels(force) {
-    if (!state.isAndroidUi) return
-    if (!state.loggedIn && !force) { fillModelSelect([]); return }
-    let models = []
+    if (!state.isAndroidUi || !state.loggedIn || !state.account?.has_api_key) return false
+    const request = ++modelRequest
     if (force || !state.tavernModels.length) {
+      $('btnApplyTavern').disabled = true
       $('tavernApplyMsg').innerHTML = '<span class="spinner"></span>正在获取酒馆专属大模型列表…'
       const res = await callNative('ptFetchProviderModels', { id: 'deepseek_tavern' })
-      if (res && res.ok && Array.isArray(res.models)) {
-        models = res.models
-        state.tavernModels = models
-      } else if (res && res.error) {
-        // 使用内置推荐列表，不阻断
-        models = []
+      if (request !== modelRequest || !state.loggedIn) return false
+      state.tavernModels = res?.ok && Array.isArray(res.models) ? res.models.filter(Boolean) : []
+      fillModelSelect(state.tavernModels)
+      if (!state.tavernModels.length) {
+        setMsg($('tavernApplyMsg'), esc(res?.error || '未获取到模型') + '。请刷新模型列表后重试，现有酒馆配置已保留。', 'error')
+        return false
       }
-    } else {
-      models = state.tavernModels
+      $('btnApplyTavern').disabled = false
     }
-    fillModelSelect(models)
-    if (state.loggedIn) {
-      setMsg($('tavernApplyMsg'), '已加载 ' + $('tavernModelSelect').options.length + ' 个可选模型。选择模型后点击「应用此模型到 SillyTavern」；应用后建议使用「应用内打开」查看。', '')
+    const previous = state.providers.providers.find(p => p.id === 'deepseek_tavern')?.model
+    if (previous && !state.tavernModels.includes(previous)) {
+      setMsg($('tavernApplyMsg'), '原模型 ' + esc(previous) + ' 不在可用列表中，请选择模型后手动应用。', 'error')
+      return false
     }
+    setMsg($('tavernApplyMsg'), '已获取 ' + state.tavernModels.length + ' 个模型。选择模型后点击「应用此模型到 SillyTavern」。')
+    return true
   }
 
   async function applyTavernModel(silent) {
-    if (!state.loggedIn) { toast('请先登录像素酒馆账号'); return }
-    const model = $('tavernModelSelect').value || 'deepseek-tavern-v2-pro-ooc'
+    if (!state.loggedIn || !state.account?.has_api_key) { toast('请重新登录像素酒馆获取聊天密钥'); return }
+    const model = $('tavernModelSelect').value
+    if (!model || !state.tavernModels.includes(model)) { toast('请先刷新模型列表并选择模型'); return }
     const prow = state.providers.providers.find(p => p.id === 'deepseek_tavern')
     if (!prow) { toast('未找到酒馆专属大模型供应商，请重新登录'); return }
     const btn = $('btnApplyTavern')
@@ -461,7 +478,7 @@
     const res = await callNative('ptApplyProvider', { id: 'deepseek_tavern' })
     btn.disabled = false
     if (res && res.ok) {
-      const msg = res.message || ('已应用模型 ' + model + ' 到 SillyTavern。请使用「应用内打开 SillyTavern」查看效果；浏览器打开可能因本地存储隔离导致配置不生效。')
+      const msg = res.message || ('已应用模型 ' + model + ' 到 SillyTavern。已打开的酒馆页面请先刷新，再发送消息。')
       setMsg($('tavernApplyMsg'), esc(msg), 'ok')
       const openBtn = $('btnOpenInAppFromApi')
       openBtn.classList.remove('hidden')
@@ -472,6 +489,7 @@
       if (!silent) toast('已应用到 SillyTavern')
     } else {
       const err = (res && res.error) || '应用失败'
+      setMsg($('ptAcctMsg'), '应用模型失败，请查看下方提示。', 'error')
       setMsg($('tavernApplyMsg'), esc(err) + (err.indexOf('尚未初始化') >= 0 ? '。请先到「启动」页启动一次本地 SillyTavern，然后回来点击应用。' : ''), 'error')
       if (!silent) toast(err)
     }
@@ -532,7 +550,7 @@
       setMsg($('providerMsg'), '<span class="spinner"></span>正在应用「' + esc(p.name) + '」到 SillyTavern…')
       const res = await callNative('ptApplyProvider', { id })
       if (res && res.ok) {
-        setMsg($('providerMsg'), esc(res.message || '已应用。请使用「应用内打开 SillyTavern」查看；浏览器打开可能不生效。'), 'ok')
+        setMsg($('providerMsg'), esc(res.message || '已应用。请刷新已打开的酒馆页面，再发送消息。'), 'ok')
         toast('已应用到 SillyTavern')
         const openBtn = $('btnOpenInAppFromApi')
         if (openBtn) { openBtn.classList.remove('hidden'); openBtn.disabled = !(lastState && lastState.ready) }
@@ -591,8 +609,8 @@
       const models = res.models || []
       $('providerModelOptions').innerHTML = models.map(m => `<option value="${esc(m)}"></option>`).join('')
       if (!f.model && models.length) $('providerModel').value = models[0]
-      setMsg($('providerFormMsg'), `连接成功，获取到 ${models.length} 个模型。可以从模型输入框的候选列表中选择，或手动填写模型名。`, 'ok')
-      toast('连接成功')
+      setMsg($('providerFormMsg'), `已获取 ${models.length} 个模型。应用后请在酒馆中发送消息，验证模型能否回复。`, 'ok')
+      toast('已获取模型列表')
     } else {
       setMsg($('providerFormMsg'), esc((res && res.error) || '连接失败'), 'error')
       toast((res && res.error) || '连接失败')
@@ -1544,7 +1562,7 @@
       return
     }
     if (!res.hasUpdate) {
-      if (manual) toast('当前已是最新版本 v' + (res.currentVersion || '3.2.8'))
+      if (manual) toast('当前已是最新版本 v' + (res.currentVersion || '3.2.12'))
       return
     }
     try {
@@ -1966,28 +1984,32 @@
 
     // launch
     $('btnStart').addEventListener('click', async () => {
+      if (startPending || stopping) return
+      startPending = true
+      statusEpoch++
+      stopPolling()
       $('btnStart').disabled = true
       $('statusMessage').classList.remove('error', 'ok')
       $('statusMessage').textContent = '正在启动本地 SillyTavern…'
       const res = await callNative('startTavern', {})
+      startPending = false
       if (res && res.ok === false) {
-        toast(res.error || '启动失败')
+        $('statusMessage').textContent = res.error || '启动失败，请重试。'
+        $('statusMessage').classList.add('error')
         $('btnStart').disabled = false
         return
       }
       if (res && res.state) renderLaunch(res.state)
-      startPolling(700)
-      setTimeout(refreshStatus, 900)
+      else schedulePoll(700)
     })
     $('btnStop').addEventListener('click', () => stopLocalTavern())
     $('btnOpenInApp').addEventListener('click', async () => {
       const res = await callNative('openTavernInApp', {})
-      if (res && res.ok === false) toast(res.error || '打开失败')
+      if (res && res.ok === false) { toast(res.error || '打开失败'); refreshStatus() }
     })
     $('btnOpenBrowser').addEventListener('click', async () => {
-      toast('提示：浏览器打开可能无法应用本地配置，推荐使用应用内打开')
       const res = await callNative('openTavernBrowser', {})
-      if (res && res.ok === false) toast(res.error || '打开浏览器失败')
+      if (res && res.ok === false) { toast(res.error || '打开浏览器失败'); refreshStatus() }
     })
     $('btnRefresh').addEventListener('click', () => { refreshStatus().then(() => toast('状态已刷新')) })
 
@@ -2169,7 +2191,10 @@
     refreshStatus()
     refreshSession(false)
     refreshProviders()
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshStatus() })
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) stopPolling()
+      else refreshStatus()
+    })
     setTimeout(() => { if (state.isAndroidUi) checkAppUpdate(false) }, 4200)
   }
   init()

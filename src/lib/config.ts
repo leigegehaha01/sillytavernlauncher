@@ -20,7 +20,7 @@ export default {
   appHomepage: pkg.homepage,
   appIcon: logo,
   git: {
-    github: 'https://github.com/al01cn/sillyTavern-launcher',
+    github: 'https://github.com/leigegehaha01/sillytavernlauncher',
     gitee: 'https://gitee.com/al01/sillytavern-launcher',
   },
   tools: {

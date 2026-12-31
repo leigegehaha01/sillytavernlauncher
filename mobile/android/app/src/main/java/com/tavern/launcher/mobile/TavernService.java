@@ -11,6 +11,9 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.SystemClock;
+
+import org.json.JSONObject;
 
 public class TavernService extends Service {
     private static final String CHANNEL_ID = "tavern_st_running";
@@ -20,17 +23,45 @@ public class TavernService extends Service {
     private String notifTitle = "正在准备 SillyTavern…";
     private String notifText = "请稍候";
 
-    public static void start(Context ctx) {
+    public static synchronized JSONObject start(Context ctx) {
+        JSONObject current = TavernManager.getStatus();
+        JSONObject state = current.optJSONObject("state");
+        if (state != null && (state.optBoolean("busy") || state.optBoolean("running")
+                || state.optBoolean("ready"))) return current;
+
+        TavernManager.markStartPending();
         Intent intent = new Intent(ctx, TavernService.class);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            ctx.startForegroundService(intent);
-        } else {
-            ctx.startService(intent);
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                if (ctx.startForegroundService(intent) == null) throw new IllegalStateException("无法打开本地前台服务");
+            } else if (ctx.startService(intent) == null) {
+                throw new IllegalStateException("无法打开本地服务");
+            }
+        } catch (RuntimeException error) {
+            TavernManager.markStopped();
+            throw error;
         }
+        return TavernManager.getStatus();
     }
 
-    public static void stop(Context ctx) {
-        ctx.stopService(new Intent(ctx, TavernService.class));
+    /** Called only by bridge workers, never the main thread. */
+    public static synchronized void stop(Context ctx) {
+        int oldPid = TavernManager.servicePid();
+        boolean wasRunning = ctx.stopService(new Intent(ctx, TavernService.class));
+        if (oldPid > 0) {
+            // stopService() returns before onDestroy() completes. Don't start
+            // another V8 instance in the old process when the user taps rapidly.
+            long deadline = SystemClock.elapsedRealtime() + 3000;
+            while (TavernManager.servicePid() == oldPid) {
+                if (SystemClock.elapsedRealtime() >= deadline) {
+                    throw new IllegalStateException("正在等待本地服务退出，请稍后刷新状态");
+                }
+                SystemClock.sleep(50);
+            }
+        } else if (wasRunning) {
+            SystemClock.sleep(200);
+        }
+        TavernManager.markStopped();
     }
 
     @Override
@@ -47,6 +78,10 @@ public class TavernService extends Service {
             workStarted = true;
             Thread t = new Thread(new ThreadGroup("tavern-service"), () -> TavernManager.startInService(getApplicationContext(), TavernService.this), "st-service", 4L * 1024L * 1024L);
             t.start();
+        } else {
+            // Reconcile a duplicate start request with the real process,
+            // especially if the launcher was recreated after low memory.
+            TavernManager.persistStatus();
         }
         return START_NOT_STICKY;
     }

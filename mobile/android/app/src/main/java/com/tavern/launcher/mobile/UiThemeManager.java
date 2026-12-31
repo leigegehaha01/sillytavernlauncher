@@ -73,28 +73,25 @@ final class UiThemeManager {
     /** 旧版启动器可能只写入了 power_user 的最小 settings.json，用 ST 默认模板补齐其余配置。 */
     private static void seedDefaultsIfMinimal(JSONObject settings) {
         try {
-            boolean minimal;
-            if (settings.length() == 0) {
-                minimal = true;
-            } else {
-                minimal = true;
-                java.util.Iterator<String> it = settings.keys();
-                while (it.hasNext()) {
-                    if (!"power_user".equals(it.next())) {
-                        minimal = false;
-                        break;
-                    }
-                }
-            }
-            if (!minimal) return;
+            // The account can be linked before the first extraction. Fill missing
+            // defaults but keep the chosen model, account storage and custom theme.
+            if (settings.has("firstRun") || settings.has("username") || settings.has("currentVersion")) return;
             File template = new File(TavernManager.getStDir(), "default/content/settings.json");
             if (!template.exists()) return;
             JSONObject def = new JSONObject(readFile(template));
             java.util.Iterator<String> it = def.keys();
             while (it.hasNext()) {
                 String k = it.next();
-                if ("power_user".equals(k) || settings.has(k)) continue;
-                settings.put(k, def.get(k));
+                if (!settings.has(k)) {
+                    settings.put(k, def.get(k));
+                } else if (settings.optJSONObject(k) != null && def.optJSONObject(k) != null) {
+                    JSONObject current = settings.getJSONObject(k), defaults = def.getJSONObject(k);
+                    java.util.Iterator<String> sub = defaults.keys();
+                    while (sub.hasNext()) {
+                        String field = sub.next();
+                        if (!current.has(field)) current.put(field, defaults.get(field));
+                    }
+                }
             }
         } catch (Throwable ignored) {}
     }
@@ -125,6 +122,10 @@ final class UiThemeManager {
     }
 
     private static JSONObject applyInner(Context ctx, JSONObject manifest, String variantId) throws Exception {
+        return LauncherChat.withSettingsLock(() -> applyLocked(ctx, manifest, variantId));
+    }
+
+    private static JSONObject applyLocked(Context ctx, JSONObject manifest, String variantId) throws Exception {
         JSONObject found = findVariant(manifest, variantId);
         if (found == null) throw new IOException("未找到 UI 主题: " + variantId);
         JSONObject pack = found.getJSONObject("pack");
@@ -170,6 +171,8 @@ final class UiThemeManager {
         File settingsFile = new File(userDir, "settings.json");
         JSONObject settings = settingsFile.exists() ? new JSONObject(readFile(settingsFile)) : new JSONObject();
         seedDefaultsIfMinimal(settings);
+        LauncherChat.repairLegacy(settings, userDir);
+        PixelTavernManager.ensureVoiceKey(userDir);
         JSONObject powerUser = settings.optJSONObject("power_user");
         if (powerUser == null) powerUser = new JSONObject();
         java.util.Iterator<String> themeKeys = selected.keys();
@@ -180,7 +183,7 @@ final class UiThemeManager {
         }
         powerUser.put("theme", themeName);
         settings.put("power_user", powerUser);
-        writeFile(settingsFile, settings.toString(2));
+        PixelTavernManager.writeFileAtomic(settingsFile, settings.toString(2));
 
         prefs(ctx).edit().putString(KEY_VARIANT, variantId).commit();
 

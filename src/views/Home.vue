@@ -300,17 +300,19 @@ const handleToggleProcess = async () => {
     return
   }
 
-  // 启动前：将 API 配置注入到酒馆的 secrets.json
+  // The backend applies the selected provider. Never rewrite its key from the legacy store.
   try {
-    const secrets = await invoke<any>('read_secrets')
-    const hasApiKey = Object.values(secrets || {}).some(
-      (v: any) => v?.apiKey && v?.enabled
+    const [providers, secrets] = await Promise.all([
+      invoke<{ activeId: string; providers: { id: string; enabled: boolean; model: string; baseUrl: string; apiKey: string }[] }>('pt_list_providers'),
+      invoke<Record<string, unknown>>('read_secrets'),
+    ])
+    const active = providers.providers.find(p => p.id === providers.activeId && p.enabled)
+    const configured = active && active.baseUrl && active.model && !active.apiKey.includes('*') &&
+      (active.apiKey || active.id !== 'deepseek_tavern')
+    const hasStKey = Object.entries(secrets || {}).some(([name, value]) =>
+      name.startsWith('api_key_') && Array.isArray(value) && value.some(k => k?.active && k.value && !k.value.includes('*'))
     )
-
-    if (hasApiKey) {
-      // 重新写入以确保 SillyTavern 格式的 key 存在
-      await invoke('write_secrets', { secrets: secrets })
-    } else {
+    if (!configured && !hasStKey) {
       Dialog.warning({
         title: 'API 连接未配置',
         msg: '未检测到有效的 API Key，建议先配置 API 连接以确保酒馆正常运行。',

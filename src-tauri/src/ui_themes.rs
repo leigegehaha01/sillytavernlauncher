@@ -172,7 +172,7 @@ pub fn merge_theme_into_settings(settings: &mut serde_json::Value, theme: &serde
 }
 
 /// 定位当前 SillyTavern 的默认 settings.json 模板（首次启动且用户还没有 settings.json 时用作底稿）。
-fn find_st_default_settings(app: &AppHandle) -> Option<serde_json::Value> {
+pub(crate) fn find_st_default_settings(app: &AppHandle) -> Option<serde_json::Value> {
     let config = crate::config::read_app_config_from_disk(app);
     let version = config.sillytavern.version;
     let mut candidates: Vec<PathBuf> = Vec::new();
@@ -211,6 +211,10 @@ fn find_st_default_settings(app: &AppHandle) -> Option<serde_json::Value> {
                 .join("default/content/settings.json"),
         );
     }
+    // The setup hook also runs on fresh installs before a version has been saved.
+    if let Ok(bundled) = crate::sillytavern::get_bundled_tavern_path(app.clone()) {
+        candidates.push(PathBuf::from(bundled).join("default/content/settings.json"));
+    }
     for path in candidates {
         if let Ok(text) = fs::read_to_string(&path) {
             if let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) {
@@ -223,19 +227,55 @@ fn find_st_default_settings(app: &AppHandle) -> Option<serde_json::Value> {
     None
 }
 
-fn write_text_atomic(path: &Path, text: &str) -> std::io::Result<()> {
-    let tmp = PathBuf::from(format!("{}.launcher.tmp", path.display()));
-    fs::write(&tmp, text)?;
-    if fs::rename(&tmp, path).is_err() {
-        // Windows 上目标文件存在时 rename 可能失败，退回直接写入
-        let _ = fs::remove_file(path);
-        if let Err(e) = fs::rename(&tmp, path) {
-            let _ = fs::remove_file(&tmp);
-            fs::write(path, text)?;
-            let _ = e;
+/// Before the first server start, a theme or provider can already have created a
+/// partial file. Fill missing defaults only on those files, never reset existing values.
+pub(crate) fn complete_initial_settings(settings: &mut serde_json::Value, template: &serde_json::Value) {
+    fn fill(target: &mut serde_json::Value, source: &serde_json::Value) {
+        if let (Some(dst), Some(src)) = (target.as_object_mut(), source.as_object()) {
+            for (key, value) in src {
+                if let Some(old) = dst.get_mut(key) {
+                    fill(old, value);
+                } else {
+                    dst.insert(key.clone(), value.clone());
+                }
+            }
         }
     }
-    Ok(())
+    fill(settings, template);
+}
+
+pub(crate) fn load_st_settings(app: &AppHandle, path: &Path) -> Result<serde_json::Value, String> {
+    let mut settings: serde_json::Value = match fs::read_to_string(path) {
+        Ok(text) => serde_json::from_str(&text).map_err(|e| format!("settings.json 解析失败，已保留原文件: {e}"))?,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => serde_json::json!({}),
+        Err(e) => return Err(format!("读取 settings.json 失败: {e}")),
+    };
+    let obj = settings.as_object().ok_or("settings.json 结构异常，已保留原文件")?;
+    if obj.keys().all(|k| matches!(k.as_str(), "power_user" | "oai_settings" | "main_api" | "accountStorage" | "extension_settings")) {
+        if let Some(template) = find_st_default_settings(app) {
+            complete_initial_settings(&mut settings, &template);
+        }
+    }
+    Ok(settings)
+}
+
+pub(crate) fn write_text_atomic(path: &Path, text: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    let tmp = path.with_extension(format!("{}.tmp", uuid::Uuid::new_v4()));
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options.open(&tmp)?;
+    let result = file.write_all(text.as_bytes()).and_then(|_| file.sync_all());
+    drop(file);
+    let result = result.and_then(|_| fs::rename(&tmp, path));
+    // A locked destination on Windows must never cause us to delete the original.
+    if result.is_err() { let _ = fs::remove_file(tmp); }
+    result
 }
 
 fn b64(input: &[u8]) -> String {
@@ -298,31 +338,7 @@ fn apply_variant_inner(app: &AppHandle, manifest: &ThemeManifest, variant_id: &s
 
     // 更新 settings.json 中当前主题：同步写入主题的全部字段（色值 / custom_css / 布局等）
     let settings_path = user_dir.join("settings.json");
-    let mut settings: serde_json::Value = if settings_path.exists() {
-        let text = fs::read_to_string(&settings_path).map_err(|e| format!("读取 settings.json 失败: {e}"))?;
-        serde_json::from_str(&text).unwrap_or_else(|_| serde_json::json!({}))
-    } else {
-        find_st_default_settings(app).unwrap_or_else(|| serde_json::json!({}))
-    };
-    if !settings.is_object() {
-        settings = serde_json::json!({});
-    }
-    // 旧版本启动器可能只写入了 power_user 的最小 settings.json，用 ST 默认模板补齐其余配置
-    let minimal = settings
-        .as_object()
-        .map(|o| o.keys().all(|k| k == "power_user"))
-        .unwrap_or(true);
-    if minimal {
-        if let Some(template) = find_st_default_settings(app) {
-            if let (Some(tpl), Some(obj)) = (template.as_object(), settings.as_object_mut()) {
-                for (k, v) in tpl {
-                    if k != "power_user" && !obj.contains_key(k) {
-                        obj.insert(k.clone(), v.clone());
-                    }
-                }
-            }
-        }
-    }
+    let mut settings = load_st_settings(app, &settings_path)?;
     merge_theme_into_settings(&mut settings, &theme_value);
     let settings_text = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
     write_text_atomic(&settings_path, &settings_text)

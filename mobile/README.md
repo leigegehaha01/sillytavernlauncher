@@ -12,16 +12,35 @@
 - `ios/` iOS 原生工程（Swift + WKWebView + NodeMobile.xcframework + XcodeGen 配置）
 
 ## Android 构建
-需要 Android SDK/NDK、JDK 17+：
+v3.2.12 使用 JDK 17、Android SDK 36、NDK 28.2.13676358 和 CMake 3.22.1。最低 API 24，目标架构 arm64-v8a。以下命令从仓库根目录执行。
+
+1. 备好 `mobile/android/app/src/main/assets/sillytavern.zip`，使用含生产依赖及 Node 18 兼容补丁的 SillyTavern 1.19.1 发行资源。该大文件、Node 二进制和签名密钥未随仓库提供。
+2. 准备按 16 KB 对齐的 nodejs-mobile 18.20.4、头文件及对应的 C++ 运行库。在 Apple Silicon Mac 上可用下面的脚本从固定版本源码构建。需要 Python 3.11、Xcode 命令行工具、`ANDROID_HOME` 和上述 NDK。输出目录必须尚不存在。
+3. 发布构建需在 `mobile/android/keystore.properties` 指定自己的签名配置。请勿提交签名文件。自行签名的 APK 无法直接覆盖其他证书签名的版本。
+
 ```bash
+out="$PWD/node-mobile-arm64"
+bash mobile/android/node-mobile/build.sh "$out"
+src=mobile/android/app/src/main
+mkdir -p "$src/jniLibs/arm64-v8a" "$src/cpp/include" "$src/assets/www"
+cp "$out/libnode.so" "$out/libc++_shared.so" "$src/jniLibs/arm64-v8a/"
+cp -R "$out/include/node" "$src/cpp/include/"
+cp -R mobile/www/. "$src/assets/www/"
+node mobile/android/prebuild-st.mjs
+python3 mobile/android/tests/verify-package.py
 cd mobile/android
-./gradlew assembleRelease      # APK
-./gradlew bundleRelease        # AAB (Google Play)
+./gradlew assembleRelease bundleRelease
+python3 tests/verify-package.py app/build/outputs/apk/release/*.apk app/build/outputs/bundle/release/*.aab
 ```
-产物：`app/build/outputs/apk/release/app-release.apk`、`app/build/outputs/bundle/release/app-release.aab`。
-- 当前 `keystore/` 为测试签名密钥，正式发布请替换为自己的发布 keystore。
-- 已内置 libnode.so（arm64-v8a，nodejs-mobile 18.20.4）、libc++_shared.so、sillytavern.zip（含移动端兼容补丁）。
-- 首次启动自动解压资源（约 340MB）并启动 Node；前台服务保持后台运行，通知栏显示状态。
+
+`libtavern_node.so` 由 CMake 编译，不要在 `jniLibs` 中另存旧副本。预编译步骤会生成与压缩包匹配的前端文件，减少手机启动时的编译开销。包校验会比较首页、聊天补丁、依赖资源与本机库的内存页对齐。
+
+## Android 升级与排查
+
+- 从 v3.2.11 升级前请备份数据，关闭本地 SillyTavern 后覆盖安装 APK。首次启动需要解压资源，请等待首页显示「酒馆已启动」。
+- 若切换浏览器时页面被系统回收，回到首页查看服务状态。服务仍在运行时可直接重新打开页面。启动中可以取消，服务关闭后可以重新启动。
+- 如果已经获取模型列表却没收到角色回复，在「API 配置」选择模型并应用，复制草稿并刷新已打开的酒馆页面，再向角色发送消息。检查角色回复和刷新后的记录。自备接口需支持所选格式、模型和输出长度。
+- 反馈问题时请附设备型号、系统版本、复现步骤及已脱敏的错误提示。请勿上传密钥、Cookie、个人聊天或完整的配置文件。
 
 ## iOS 构建
 ### 方式 A：Xcode 工程（推荐有 Xcode 的 Mac）
@@ -30,10 +49,10 @@ cd mobile/ios
 ./generate-project.sh   # 需要 xcodegen
 open TavernMobile.xcodeproj
 ```
-选择签名 Team 后连接真机/模拟器运行。NodeMobile.xcframework 已就位，资源已同步。
+准备好 NodeMobile.xcframework 和共享资源后，选择签名 Team 并连接真机运行。
 
 ### 方式 B：无 Xcode 本地交叉编译（CLT + iPhoneOS SDK）
-本机只有 Command Line Tools，没有安装 Xcode。`ios/objc-fallback/` 提供了与 Swift 版功能等价的 ObjC++ 实现与构建脚本，可用 Apple CLT clang + theos/sdks 的 `iPhoneOS16.5.sdk` + NodeMobile.xcframework 直接编译 arm64 iOS arm64 可执行文件并打包 IPA：
+`ios/objc-fallback/` 包含 ObjC++ 备用实现和构建脚本。该路径需要兼容的 iPhoneOS SDK 和 NodeMobile.xcframework。
 ```bash
 cd mobile/ios/objc-fallback
 SDK=/path/to/iPhoneOS16.5.sdk ./build-ipa.sh
@@ -48,18 +67,21 @@ iOS 限制：切到外部 Safari 后 App 会被挂起，本地 ST 服务停止�
 nodejs-mobile 的 Node 18.20.4 编译时未启用 ICU，因此修复了以下 Unicode 属性正则与 TextDecoder：
 - `node_modules/sillytavern-transformers/{src/tokenizers.js,dist/transformers.js,dist/transformers.min.js}`（`\p{L}` / `\p{N}` / `\p{P}` / `\p{Cc}` 等改为显式字符范围）
 - `node_modules/gpt-3-encoder/Encoder.js`、`node_modules/tiktoken/encoders/*`
-- `node_modules/webpack/lib/{RuntimeTemplate.js,cli.js,util/conventions.js,library/AssignLibraryPlugin.js}`（首次前端库编译需要）
+- `node_modules/webpack/lib/{RuntimeTemplate.js,cli.js,util/conventions.js,library/AssignLibraryPlugin.js}`（兼容旧版资源。Android v3.2.12 在打包时预编译前端库）
 - `mobile-polyfill.mjs` + `server.js` 顶部引入（无 ICU 环境下忽略 TextDecoder 的 fatal 选项）
 
-## 发布产物（3.2.0 · 当前版本）
-- `release/3.2.0/Tavern-Deepseek-3.2.0-android-arm64.apk`（约 145MB，versionCode 30200 / versionName 3.2.0）
-- `release/3.2.0/Tavern-Deepseek-3.2.0-android-arm64.aab`（约 159MB）
-- SHA256（APK）：`6e699d3598ff4e2cbc5e444551c8f323bfc47ddded726421a454b3817f0b3d76`
-- SHA256（AAB）：`a6af58a1bf5e5d4408688eb0da6a173a9a01dafb7796faf6a22500fde73399b2`
-- 手机历史版本下载页：`https://launch.deepseektavern.com/mobile-history.html`（v3.1.1 手机端增强版、v3.1.0 Beta 存档、v3.0.0 稳定版简化版 APK、iOS v3.0.0 IPA）
-- 桌面端 3.2.0 同步打包：Windows x64 / ARM64 安装包、macOS arm64 / x64 DMG。
+## 发布产物（v3.2.12）
 
-### Android v3.2.0 新增功能
+Android `versionCode 30212`。首次安装及从 v3.2.11 升级均使用 APK。AAB 供应用商店分发。iOS 仍为 v3.0.0，此次未发布新版 IPA。
+
+| 文件 | 大小 | SHA-256 |
+|---|---:|---|
+| [Tavern-Deepseek-3.2.12-android-arm64.apk](https://launch.deepseektavern.com/go/android_apk) | 146.8 MiB | `d56006c745665b93599fe17b820cef597f8bb27bc225524e0b335dba9449a170` |
+| [Tavern-Deepseek-3.2.12-android-arm64.aab](https://launch.deepseektavern.com/go/android_aab) | 144.3 MiB | `b03967677b4751eca04acfa6a34befb7d275aa3f2543ed4b295e06a1b890b013` |
+
+[GitHub 发布说明](https://github.com/leigegehaha01/sillytavernlauncher/releases/tag/v3.2.12) · [历史版本](https://launch.deepseektavern.com/mobile-history.html) · [镜像下载](https://launch.glmcoding.site/download.html)
+
+### Android v3.2.0 新增功能（历史版本）
 - 🃏 手机端 UI 优化：底部导航「集市」更名「角色卡集市」；集市「已导入 / NSFW」筛选改为紧凑自定义复选框（不再显示为高白条）。
 - ■ 启动页「关闭 SillyTavern」按钮：运行 / 启动中显示，可停止或取消启动。`TavernService` 运行在独立 `:tavern` 进程，关闭后服务进程退出、主界面存活，再次启动新建进程重新初始化 V8 并正常就绪；主进程与服务进程通过 `st_status.json` 同步状态并校验 PID / HTTP 就绪。
 - 🟢 顶部 Logo 就绪后绿色涟漪动画 + 绿色「酒馆已启动」胶囊提示（替换节日标签位置）。

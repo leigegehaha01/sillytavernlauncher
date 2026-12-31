@@ -1,9 +1,7 @@
 package com.tavern.launcher.mobile;
 
 import android.Manifest;
-import android.app.Activity;
 import android.content.ActivityNotFoundException;
-import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
@@ -22,6 +20,7 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.webkit.RenderProcessGoneDetail;
 import android.widget.FrameLayout;
 import android.widget.Toast;
 
@@ -31,14 +30,16 @@ import org.json.JSONObject;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-public class MainActivity extends Activity {
+public class MainActivity extends RecoverableWebActivity {
     private static final String PIXEL_TAVERN_URL = "https://chat.xstavern.com/";
     private static final int REQ_VERSION_ZIP = 1003;
     private static final int REQ_MIC = 1004;
     private PermissionRequest pendingMicRequest;
-    private WebView webView;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final ExecutorService executor = Executors.newFixedThreadPool(4);
+    // Keep service commands ordered even when market downloads saturate the worker pool.
+    private final ExecutorService serviceCommands = Executors.newSingleThreadExecutor();
+    private boolean openingPage;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -58,10 +59,11 @@ public class MainActivity extends Activity {
             }
         }
 
-        FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Color.parseColor("#120c08"));
-        applySystemBarInsets(root);
+        showPage();
+    }
 
+    @Override
+    protected void createPage() {
         if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
             WebView.setWebContentsDebuggingEnabled(true);
         }
@@ -76,7 +78,7 @@ public class MainActivity extends Activity {
         s.setAllowFileAccessFromFileURLs(true);
         s.setAllowUniversalAccessFromFileURLs(true);
         s.setMediaPlaybackRequiresUserGesture(false);
-        s.setUserAgentString(s.getUserAgentString() + " TavernLauncherMobile/3.2.8");
+        s.setUserAgentString(s.getUserAgentString() + " TavernLauncherMobile/" + BuildConfig.VERSION_NAME);
 
         webView.setWebChromeClient(new WebChromeClient() {
             @Override
@@ -90,6 +92,11 @@ public class MainActivity extends Activity {
         });
         webView.setWebViewClient(new WebViewClient() {
             @Override
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                return rendererGone(view, detail.didCrash());
+            }
+
+            @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
                 String scheme = uri.getScheme();
@@ -100,9 +107,8 @@ public class MainActivity extends Activity {
                 return false;
             }
         });
-        webView.addJavascriptInterface(new AndroidBridge(this), "AndroidBridge");
+        webView.addJavascriptInterface(new AndroidBridge(webView), "AndroidBridge");
         root.addView(webView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        setContentView(root);
         webView.loadUrl("file:///android_asset/www/index.html");
     }
 
@@ -127,22 +133,39 @@ public class MainActivity extends Activity {
         }
     }
 
+    @Override
+    protected void onResume() {
+        openingPage = false;
+        super.onResume();
+    }
+
     void openExternal(String url) {
+        if (openingPage || isFinishing() || isDestroyed()) return;
+        openingPage = true;
         try {
             Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(i);
         } catch (ActivityNotFoundException e) {
+            openingPage = false;
             openInApp(url);
         } catch (Exception e) {
+            openingPage = false;
             Toast.makeText(this, "打开失败: " + e.getMessage(), Toast.LENGTH_SHORT).show();
         }
     }
 
     void openInApp(String url) {
-        Intent i = new Intent(this, WebActivity.class);
-        i.putExtra("url", url);
-        startActivity(i);
+        if (openingPage || isFinishing() || isDestroyed()) return;
+        openingPage = true;
+        try {
+            Intent i = new Intent(this, WebActivity.class);
+            i.putExtra("url", url);
+            startActivity(i);
+        } catch (RuntimeException e) {
+            openingPage = false;
+            Toast.makeText(this, "打开失败: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+        }
     }
 
     private String errJson(String msg) {
@@ -183,13 +206,14 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void clearPageCallbacks() {
+        pendingMicRequest = null;
+    }
+
+    @Override
     protected void onDestroy() {
+        serviceCommands.shutdown();
         executor.shutdownNow();
-        if (webView != null) {
-            webView.removeJavascriptInterface("AndroidBridge");
-            webView.destroy();
-            webView = null;
-        }
         super.onDestroy();
     }
 
@@ -233,21 +257,11 @@ public class MainActivity extends Activity {
             switch (method) {
                 case "getStatus":
                     return TavernManager.getStatus().toString();
-                case "startTavern": {
-                    JSONObject cur = TavernManager.getStatus().optJSONObject("state");
-                    if (cur != null && (cur.optBoolean("ready") || cur.optBoolean("running"))) {
-                        return TavernManager.getStatus().toString();
-                    }
-                    TavernManager.markStartPending();
-                    TavernService.start(this);
-                    return TavernManager.getStatus().toString();
-                }
-                case "stopTavern": {
+                case "startTavern":
+                    return TavernService.start(this).toString();
+                case "stopTavern":
                     TavernService.stop(this);
-                    TavernManager.markStopped();
-                    res.put("ok", true);
                     return TavernManager.getStatus().toString();
-                }
                 case "openTavernBrowser":
                     if (!TavernManager.getStatus().optJSONObject("state").optBoolean("ready")) {
                         res.put("ok", false);
@@ -439,26 +453,36 @@ public class MainActivity extends Activity {
     }
 
     public class AndroidBridge {
-        private final Context ctx;
-        AndroidBridge(Context ctx) { this.ctx = ctx; }
+        private final WebView owner;
+        AndroidBridge(WebView owner) { this.owner = owner; }
 
         @JavascriptInterface
         public String call(String method, String payloadJson) {
-            return dispatch(method, payloadJson);
+            return owner == webView ? dispatch(method, payloadJson) : errJson("页面已关闭");
         }
 
         /** 异步桥接：网络/文件类方法不阻塞 WebView UI 线程 */
         @JavascriptInterface
         public void callAsync(String method, String payloadJson, String callbackId) {
-            executor.execute(() -> {
-                String result = dispatch(method, payloadJson);
-                String js = "window.__nativeAsyncResolve && window.__nativeAsyncResolve("
-                        + JSONObject.quote(callbackId == null ? "" : callbackId) + ", "
-                        + JSONObject.quote(result) + ")";
-                mainHandler.post(() -> {
-                    if (webView != null) webView.evaluateJavascript(js, null);
+            if (owner != webView) return;
+            boolean lifecycle = "startTavern".equals(method) || "stopTavern".equals(method)
+                    || "getStatus".equals(method) || "exitApp".equals(method)
+                    || "openTavernBrowser".equals(method) || "openTavernInApp".equals(method);
+            try {
+                (lifecycle ? serviceCommands : executor).execute(() -> {
+                    if (owner != webView) return;
+                    String result = dispatch(method, payloadJson);
+                    String js = "window.__nativeAsyncResolve && window.__nativeAsyncResolve("
+                            + JSONObject.quote(callbackId == null ? "" : callbackId) + ", "
+                            + JSONObject.quote(result) + ")";
+                    // A recreated page reuses callback IDs. Never deliver an old result to it.
+                    mainHandler.post(() -> {
+                        if (owner == webView) owner.evaluateJavascript(js, null);
+                    });
                 });
-            });
+            } catch (java.util.concurrent.RejectedExecutionException ignored) {
+                // Activity teardown raced a final JS callback.
+            }
         }
     }
 }

@@ -8,8 +8,9 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter};
 
-const MANIFEST_URLS: [&str; 2] = [
+const MANIFEST_URLS: [&str; 3] = [
     "https://launch.deepseektavern.com/update.json",
+    "https://launch.glmcoding.site/update.json",
     "https://raw.githubusercontent.com/leigegehaha01/sillytavernlauncher/main/update.json",
 ];
 
@@ -74,7 +75,7 @@ fn build_client(timeout_secs: u64) -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(15))
         .timeout(Duration::from_secs(timeout_secs))
-        .user_agent("TavernLauncher/3.2.11")
+        .user_agent(concat!("TavernLauncher/", env!("CARGO_PKG_VERSION")))
         .build()
         .map_err(|e| format!("创建网络客户端失败: {}", e))
 }
@@ -167,7 +168,7 @@ async fn download_update(app: &AppHandle, url: &str, version: &str, dest: &Path,
     let client = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(20))
         .timeout(Duration::from_secs(1800))
-        .user_agent("TavernLauncher/3.2.11")
+        .user_agent(concat!("TavernLauncher/", env!("CARGO_PKG_VERSION")))
         .build()
         .map_err(|e| format!("创建下载客户端失败: {}", e))?;
     emit_progress(app, "starting", 0, 0, "正在连接更新服务器…");
@@ -216,6 +217,9 @@ pub async fn download_and_install_update(
     sha256: String,
     file_name: String,
 ) -> Result<String, String> {
+    if sha256.len() != 64 || !sha256.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("更新清单缺少有效的 SHA256，请刷新后重试".into());
+    }
     let dir = std::env::temp_dir().join("tavern-launcher-update");
     let _ = std::fs::create_dir_all(&dir);
     let file_name = sanitize_file_name(&file_name, &latest_version);
@@ -298,42 +302,49 @@ fn install_downloaded_update(app: &AppHandle, dmg: &Path, _version: &str) -> Res
             }
         }
     }
-    let staged = std::env::temp_dir().join("Tavern Deepseek.app");
-    let _ = std::fs::remove_dir_all(&staged);
+    let staged = std::env::temp_dir().join(format!("Tavern-{}.app", uuid::Uuid::new_v4()));
     let ditto = std::process::Command::new("ditto")
         .arg(&new_app).arg(&staged).output();
     let _ = std::process::Command::new("hdiutil").args(["detach", "-quiet"]).arg(&mount).status();
     let _ = std::fs::remove_dir_all(&mount);
-    if let Err(e) = ditto {
-        return Err(format!("复制新版本应用失败: {}", e));
+    let copied = ditto.map_err(|e| format!("复制新版本应用失败: {e}"))?;
+    if !copied.status.success() || !staged.join("Contents/MacOS/tavern-deepseek-launcher").is_file() {
+        let _ = std::fs::remove_dir_all(&staged);
+        return Err("更新包复制不完整，已保留原应用".into());
     }
     let Some(current_app) = current_app else {
         let _ = std::process::Command::new("open").arg(&staged).spawn();
         return Err("未定位到当前应用目录，已启动新版本；请手动替换原应用".to_string());
     };
-    let backup = current_app.with_extension(format!("app.old-{}", std::process::id()));
+    // Finish copying on the destination volume before swapping anything out.
+    let candidate = current_app.with_extension(format!("{}.app", uuid::Uuid::new_v4()));
+    let copy = std::process::Command::new("ditto").arg(&staged).arg(&candidate).output();
+    if !matches!(copy, Ok(ref out) if out.status.success()) {
+        let _ = std::fs::remove_dir_all(&candidate);
+        let _ = std::process::Command::new("open").arg(&staged).spawn();
+        return Err("当前安装目录不可写或空间不足，已保留原应用，请手动安装。".into());
+    }
+    let backup = current_app.with_extension(format!("app.old-{}", uuid::Uuid::new_v4()));
     if let Err(e) = std::fs::rename(&current_app, &backup) {
+        let _ = std::fs::remove_dir_all(&candidate);
         // 无法直接替换（例如权限不足）：打开新应用并提示手动安装
         let _ = std::process::Command::new("open").arg(&staged).spawn();
         return Err(format!("自动替换应用失败（{}），已打开新版本，请手动拖入应用程序目录", e));
     }
-    let copy = std::process::Command::new("ditto").arg(&staged).arg(&current_app).output();
     let _ = std::fs::remove_dir_all(&staged);
-    match copy {
-        Ok(out) if out.status.success() => {
+    match std::fs::rename(&candidate, &current_app) {
+        Ok(()) => {
             let _ = std::fs::remove_dir_all(&backup);
             let _ = std::process::Command::new("open").args(["-n"]).arg(&current_app).spawn();
             std::thread::sleep(Duration::from_millis(600));
             app.exit(0);
             Ok(())
         }
-        Ok(out) => {
-            let _ = std::fs::rename(&backup, &current_app);
-            Err(format!("替换应用失败: {}", String::from_utf8_lossy(&out.stderr)))
-        }
         Err(e) => {
-            let _ = std::fs::rename(&backup, &current_app);
-            Err(format!("复制新版本应用失败: {}", e))
+            std::fs::rename(&backup, &current_app)
+                .map_err(|_| format!("无法还原应用，原应用保留在 {}", backup.display()))?;
+            let _ = std::fs::remove_dir_all(&candidate);
+            Err(format!("替换应用失败，已还原原版本: {e}"))
         }
     }
 }

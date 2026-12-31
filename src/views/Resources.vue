@@ -67,6 +67,7 @@ interface PresetFile {
 }
 
 interface RegexFile {
+  archived_only: boolean
   file_name: string
   size: number
   modified_ms: number | null
@@ -612,7 +613,8 @@ const importRegex = async () => {
     for (const path of paths) {
       try {
         await invoke('import_regex_script', { sourcePath: path, fileName: null })
-        toast.success(t('resources.regex.importSuccessMsg', { name: path.split('/').pop() || path }))
+        const name = path.split(/[\\/]/).pop() || path
+        toast.success(t(/\.js$/i.test(name) ? 'resources.regex.archiveSuccess' : 'resources.regex.importSuccessMsg', { name }))
       } catch (e: any) {
         toast.error(e?.message || String(e))
       }
@@ -620,6 +622,16 @@ const importRegex = async () => {
     await loadRegexScripts()
   } catch (e: any) {
     if (e !== 'cancelled') toast.error(String(e))
+  }
+}
+
+const registerRegex = async (name: string) => {
+  try {
+    await invoke('import_regex_script', { sourcePath: '', fileName: name })
+    toast.success(t('resources.regex.importSuccessMsg', { name }))
+    await loadRegexScripts()
+  } catch (e: any) {
+    toast.error(e?.message || String(e))
   }
 }
 
@@ -1333,6 +1345,7 @@ onUnmounted(() => {
           <div class="text-xs text-slate-400 mt-1">{{ t('resources.regex.noScriptsHint') }}</div>
         </div>
         <div v-else class="space-y-2">
+          <p class="text-xs text-slate-500 dark:text-slate-400 px-1">{{ t('resources.regex.noScriptsHint') }}</p>
           <div class="text-xs text-slate-500 dark:text-slate-400 px-1">{{ t('resources.regex.totalScripts', { count: regexScripts.length }) }}</div>
           <div v-for="script in regexScripts" :key="script.file_name" class="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-4 flex items-center gap-4 group">
             <div class="w-10 h-10 rounded-lg bg-purple-50 dark:bg-purple-900/30 flex items-center justify-center shrink-0">
@@ -1340,8 +1353,16 @@ onUnmounted(() => {
             </div>
             <div class="flex-1 min-w-0">
               <div class="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">{{ script.file_name }}</div>
-              <div class="text-xs text-slate-500 dark:text-slate-400 mt-1">{{ formatSize(script.size) }}</div>
+              <div class="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                {{ formatSize(script.size) }}
+                <span v-if="script.archived_only" class="ml-2">{{ t('resources.regex.archived') }}</span>
+              </div>
             </div>
+            <button
+              v-if="script.archived_only && script.file_name.toLowerCase().endsWith('.json')"
+              class="text-xs text-blue-600 dark:text-blue-400 hover:underline"
+              @click="registerRegex(script.file_name)"
+            >{{ t('resources.regex.register') }}</button>
             <button class="p-1.5 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/30 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity" @click="deleteSingleRegex(script.file_name, $event)">
               <PhTrash :size="16" weight="bold" />
             </button>

@@ -212,7 +212,7 @@ impl Default for AppConfig {
             has_scanned_once: false,
             auto_repair_git: true,
             setup_checkpoint: None,
-            use_system_node: true,
+            use_system_node: false,
             use_system_git: true,
             launch_mode: "normal".to_string(),
             network_proxy: NetworkProxyConfig::default(),

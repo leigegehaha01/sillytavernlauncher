@@ -700,9 +700,12 @@ export default {
     regex: {
       title: 'Regex',
       noScripts: 'No regex scripts found',
-      noScriptsHint: 'Please import .json or .js regex script files',
+      noScriptsHint: 'Stop SillyTavern, import a regex JSON file, then enable it under Extensions → Regex. JS files are archived only.',
+      register: 'Import into SillyTavern',
+      archived: 'Archived only',
+      archiveSuccess: 'Archived {name} without executing JavaScript',
       addRegex: 'Import Regex',
-      importSuccessMsg: 'Successfully imported regex script {name}',
+      importSuccessMsg: 'Imported {name}. Enable it under Extensions → Regex in SillyTavern.',
       totalScripts: 'Total {count}',
     },
     migrate: {
